@@ -21,7 +21,7 @@ as the web kit calls `prepare`, `set` and `holds`.
 A kit is one function. It takes what the product says about itself, and gives an extension:
 
 ```js
-import { defineExtension, Refused } from '@gislikon/proofbook/extension';
+import { defineExtension, Refused } from '@oroi-games-studios/proofbook/extension';
 
 export function terminalExtension({ name, version, command, subjects }) {
   return defineExtension({

@@ -2,7 +2,7 @@
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
-import { SITE_ROOTS, contentIdForPath } from '@gislikon/proofbook/docs';
+import { SITE_ROOTS, contentIdForPath } from '@oroi-games-studios/proofbook/docs';
 
 const pattern = SITE_ROOTS.map((entry: string) => (entry.endsWith('.md') ? entry : `${entry}/**/*.md`));
 

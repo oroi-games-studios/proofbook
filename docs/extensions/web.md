@@ -5,7 +5,7 @@ For anything that runs in a browser. The kit serves your app, drives Chromium wi
 and the fonts. You say what your product has.
 
 ```bash
-npm install --save-dev github:gislikon/proofbook playwright
+npm install --save-dev github:oroi-games-studios/proofbook playwright
 npx playwright install chromium
 ```
 
@@ -14,7 +14,7 @@ The [shoplist example](../../examples/shoplist/proof/extension.mjs) is a whole e
 ## The shape of it
 
 ```js
-import { webExtension } from '@gislikon/proofbook/kit-web';
+import { webExtension } from '@oroi-games-studios/proofbook/kit-web';
 
 export default webExtension({
   name: 'shoplist-web',

@@ -1,7 +1,7 @@
 // Shoplist's extension. It says what Shoplist has: its screens, its flows, and how to tell which state each is in.
 // Everything else (the browser, the input, the pictures, the judging) is the web kit's and the core's.
 
-import { webExtension } from '@gislikon/proofbook/kit-web';
+import { webExtension } from '@oroi-games-studios/proofbook/kit-web';
 
 const THREE = [{ name: 'Milk', done: false }, { name: 'Bread', done: true }, { name: 'Coffee', done: false }];
 const keep = (items) => async (page) => {

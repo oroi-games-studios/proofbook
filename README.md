@@ -48,7 +48,7 @@ Python and C#. [The architecture](docs/architecture.md) says why the lines are d
 You need Node 22 or newer. In your product's repository:
 
 ```bash
-npm install --save-dev github:gislikon/proofbook playwright
+npm install --save-dev github:oroi-games-studios/proofbook playwright
 npx playwright install chromium
 npx proofbook init
 npx proofbook conformance my-product

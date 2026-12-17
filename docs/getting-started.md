@@ -8,7 +8,7 @@ You need Node 22 or newer, and git.
 ## 1. Install it in your product's repository
 
 ```bash
-npm install --save-dev github:gislikon/proofbook playwright
+npm install --save-dev github:oroi-games-studios/proofbook playwright
 npx playwright install chromium
 npx proofbook init
 ```

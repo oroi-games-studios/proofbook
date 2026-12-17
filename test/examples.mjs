@@ -25,7 +25,7 @@ function repository(name) {
   fs.cpSync(path.join(HERE, 'examples', name), dir, { recursive: true, filter: (f) => !/node_modules|\.results|__pycache__/.test(f) });
   const file = path.join(dir, 'package.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-  json.devDependencies['@gislikon/proofbook'] = `file:${pack}`;
+  json.devDependencies['@oroi-games-studios/proofbook'] = `file:${pack}`;
   if (json.devDependencies.playwright) json.devDependencies.playwright = playwright;
   fs.writeFileSync(file, JSON.stringify(json, null, 2));
   fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n.results/\n__pycache__/\n');
@@ -80,7 +80,7 @@ try {
   passes(maze, ['prove', 'MZLEVEL-A2'], /1 passed/);
   execFileSync(process.execPath, ['--input-type=module', '-e', `
     import fs from 'node:fs';
-    import { loadRepo, readSiteConfig, requirementsIndex } from '@gislikon/proofbook/docs';
+    import { loadRepo, readSiteConfig, requirementsIndex } from '@oroi-games-studios/proofbook/docs';
     const root = ${JSON.stringify(path.join(work, 'maze-design'))};
     fs.writeFileSync('requirements.json', JSON.stringify(requirementsIndex(loadRepo(root, readSiteConfig(root)))));`], { cwd: maze });
   named('requirements.json');
@@ -110,7 +110,7 @@ try {
     const site = path.join(shop, 'design');
     const file = path.join(site, 'package.json');
     const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-    json.dependencies['@gislikon/proofbook'] = `file:${pack}`;
+    json.dependencies['@oroi-games-studios/proofbook'] = `file:${pack}`;
     fs.writeFileSync(file, JSON.stringify(json));
     const astro = path.join(site, 'astro.config.mjs');
     fs.writeFileSync(astro, fs.readFileSync(astro, 'utf8').replace('results: false', 'results: true'));

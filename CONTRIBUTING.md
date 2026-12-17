@@ -5,7 +5,7 @@ Thank you for looking. Bug reports, kits, better guides and new checks are all w
 ## Set up
 
 ```bash
-git clone https://github.com/gislikon/proofbook.git
+git clone https://github.com/oroi-games-studios/proofbook.git
 cd proofbook
 npm install
 npx playwright install chromium

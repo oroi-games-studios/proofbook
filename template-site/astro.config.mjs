@@ -2,7 +2,7 @@ import starlightImageZoom from 'starlight-image-zoom';
 import starlightScrollToTop from 'starlight-scroll-to-top';
 import starlightSidebarTopics from 'starlight-sidebar-topics';
 import starlightTelescope from 'starlight-telescope';
-import { defineSite } from '@gislikon/proofbook/site';
+import { defineSite } from '@oroi-games-studios/proofbook/site';
 
 export default defineSite({
   topics: starlightSidebarTopics,

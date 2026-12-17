@@ -2,7 +2,7 @@
 // the app, opens it in a browser whose clock, randomness and network are held still, sends it input, pictures it and
 // reads its layout. A product's own extension names its screens, flows and states, and nothing more.
 //
-//   import { webExtension } from '@gislikon/proofbook/kit-web';
+//   import { webExtension } from '@oroi-games-studios/proofbook/kit-web';
 //   export default webExtension({ name, version, app: { dir: 'app' }, subjects: { 'screen:list': { … } } });
 
 import { spawn } from 'node:child_process';

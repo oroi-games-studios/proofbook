@@ -5,11 +5,11 @@ Each folder is a skill: a method, written so that an agent can follow it. Claude
 
 ```bash
 mkdir -p .claude/skills
-cp -r node_modules/@gislikon/proofbook/skills/write-an-extension .claude/skills/
+cp -r node_modules/@oroi-games-studios/proofbook/skills/write-an-extension .claude/skills/
 ```
 
 They name the guides by file (`writing-pages.md`, `choosing-checks.md`). Those are in
-`node_modules/@gislikon/proofbook/docs/`.
+`node_modules/@oroi-games-studios/proofbook/docs/`.
 
 ## Making pages better
 

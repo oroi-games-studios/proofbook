@@ -10,7 +10,7 @@
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.0",
     "@astrojs/starlight": "^0.43.2",
-    "@gislikon/proofbook": "github:gislikon/proofbook",
+    "@oroi-games-studios/proofbook": "github:oroi-games-studios/proofbook",
     "astro": "^7.4.14",
     "starlight-image-zoom": "^0.16.3",
     "starlight-scroll-to-top": "^2.0.0",

@@ -1,7 +1,7 @@
 // This product's extension: what it can show and play, and how to tell which state it is in.
 // A web product starts from the web kit, as here. For anything else, see docs/extensions/any-language.md.
 
-import { webExtension } from '@gislikon/proofbook/kit-web';
+import { webExtension } from '@oroi-games-studios/proofbook/kit-web';
 
 export default webExtension({
   name: 'my-product-web',

@@ -1,3 +1,3 @@
 { "name": "maze-example", "private": true,
   "scripts": { "check": "proofbook check", "prove": "proofbook prove maze", "conformance": "proofbook conformance maze" },
-  "devDependencies": { "@gislikon/proofbook": "github:gislikon/proofbook" } }
+  "devDependencies": { "@oroi-games-studios/proofbook": "github:oroi-games-studios/proofbook" } }

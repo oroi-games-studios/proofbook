@@ -8,7 +8,7 @@ description: Writes or extends a product's Proofbook extension from what its pag
 An extension tells Proofbook what a product has and which state it is in. It never says what passed. The work is done
 when the conformance test passes **and** a broken product has been seen to fail.
 
-The guides are in `node_modules/@gislikon/proofbook/docs/`: `extensions/README.md` for the method, `extensions/web.md`
+The guides are in `node_modules/@oroi-games-studios/proofbook/docs/`: `extensions/README.md` for the method, `extensions/web.md`
 for a web app, `extensions/any-language.md` and `protocol.md` for anything else, `extensions/engines.md` by engine.
 
 ## 1. Read what is asked for
