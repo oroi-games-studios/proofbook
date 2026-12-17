@@ -166,3 +166,11 @@ included. **Leave it out where the site is public and the product is not.**
 
 `brand/tokens.json` beside the pages sets the site's colours. Copy `src/site/tokens.json` from this package to start
 from. Diagrams (`mermaid` blocks) are drawn by a script the browser loads from a public address.
+
+### Names of its own
+
+The site's classes, its custom properties, the formats `proofs --json` and `plays --json` print and the environment
+variables start with `proofbook`. A team whose pages and tools already use another word sets `"prefix": "acme"` in
+`site.config.json`, and all of them start with that. `src/styles/site.css` beside the pages takes the place of the
+package's stylesheet. `npx proofbook tokens` writes the colours to `mockups/_shared/tokens.css`, for mockups to draw
+with.

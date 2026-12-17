@@ -5,9 +5,8 @@
 import { countStates, loadLatest, requirementStatus, resultsOfRuns } from '../docs/match.mjs';
 import { captureViews, failuresFirst, pictureUrl } from './pictures.mjs';
 
-// The prefix of the site's classes and attributes: the kit's own name, as lib.mjs's KIT_NAME.
-// eslint-disable-next-line no-undef
-const P = 'proofbook';
+// The prefix of the site's classes and attributes. The page names it, since a site may choose its own.
+const P = document.querySelector('meta[name="proofbook-prefix"]')?.content ?? 'proofbook';
 
 const OUTCOME = { pass: 'pass', fail: 'fail', skip: 'skipped' };
 

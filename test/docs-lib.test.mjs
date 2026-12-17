@@ -963,3 +963,17 @@ describe('writing a page', () => {
     assert.equal(fs.readFileSync(fresh, 'utf8'), 'x\n');
   });
 });
+
+describe('a prefix of its own', () => {
+  test('names the cells, the index and the environment, and is proofbook where none is given', () => {
+    const root = fixture({ 'site.config.json': JSON.stringify({ prefix: 'acme', groups: { games: 'Games', apps: 'Apps' }, sold: ['games'] }) });
+    const repo = loadRepo(root, readSiteConfig(root));
+    assert.equal(requirementsIndex(repo).prefix, 'acme');
+    assert.match(renderBlocks(repo)['validation/status.md'].status, /class="acme-state"/);
+    assert.equal(resultsSource(root, { ACME_RESULTS_DIR: '/runs' }).dir, '/runs');
+    assert.equal(resultsSource(root, { ACME_RESULTS_DIR: '/runs', PROOFBOOK_RESULTS_DIR: '/first' }).dir, '/first');
+    const plain = fixture({ 'site.config.json': JSON.stringify({ groups: { games: 'Games', apps: 'Apps' }, sold: ['games'] }) });
+    assert.equal(requirementsIndex(loadRepo(plain, readSiteConfig(plain))).prefix, 'proofbook');
+    assert.equal(resultsSource(plain, { ACME_RESULTS_DIR: '/runs' }).dir, null);
+  });
+});

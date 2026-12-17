@@ -10,6 +10,7 @@
 //   new <kind> <where> --key <KEY>  a new page: capability <slug>, feature <product>/<slug>, strategy <area>/<slug>
 //   index                           rewrite every generated list
 //   ls | show <KEY> | status        the requirements, with the states the latest runs give them
+//   tokens                          write mockups/_shared/tokens.css from brand/tokens.json, for mockups to draw with
 //   proofs [--json] | plays [--json]  every picture and every run the pages ask for
 //   tests                           read the code's tests with the reader site.config.json names
 //
@@ -37,9 +38,9 @@ import { replayRecord } from './core/play.mjs';
 import { connectProduct, matchSubjects, prove } from './core/prove.mjs';
 import { publishRun } from './docs/publish.mjs';
 import {
-  KIT_NAME, REPO_ROOT, TESTS_JSON, checkRepo, requirementsIndex, countStates, listSitePages, loadLatest, loadRepo, matchRun, metricsReport,
+  REPO_ROOT, TESTS_JSON, checkRepo, requirementsIndex, countStates, listSitePages, loadLatest, loadRepo, matchRun, metricsReport,
   parseFrontmatter, readRunFolder, readSiteConfig, renderBlocks, replaceBlock, requirementStatus, resultsOfRuns, scaffold,
-  settingsOf, writeKeepingEndings,
+  settingsOf, tokensCss, writeKeepingEndings,
 } from './docs/lib.mjs';
 import { download, resultsGetter, resultsSource } from './docs/s3.mjs';
 import { renderTestPages } from './docs/tests.mjs';
@@ -166,7 +167,7 @@ const commands = {
     const index = requirementsIndex(loadRepo(ROOT));
     const requests = index.features.flatMap((f) => f.proof.map((p) => ({ ...p, page: f.path })));
     if (args.includes('--json')) {
-      console.log(JSON.stringify({ format: `${KIT_NAME}-proof-requests/v1`, screens: index.screens, requests }, null, 2));
+      console.log(JSON.stringify({ format: `${SETTINGS.prefix}-proof-requests/v1`, screens: index.screens, requests }, null, 2));
       return;
     }
     for (const p of requests) console.log(`${p.id.padEnd(14)} ${String(p.product).padEnd(20)} ${p.kind.padEnd(9)} ${p.subject}  (${p.page}; ${p.reqs.join(', ') || 'no picture row'})`);
@@ -180,7 +181,7 @@ const commands = {
   plays(args) {
     const requests = requirementsIndex(loadRepo(ROOT)).features.flatMap((f) => f.play.map((p) => ({ ...p, page: f.path })));
     if (args.includes('--json')) {
-      console.log(JSON.stringify({ format: `${KIT_NAME}-play-requests/v1`, requests }, null, 2));
+      console.log(JSON.stringify({ format: `${SETTINGS.prefix}-play-requests/v1`, requests }, null, 2));
       return;
     }
     for (const p of requests) console.log(`${p.id.padEnd(14)} ${String(p.product).padEnd(20)} ${p.outcome.padEnd(8)} ${p.subject}  (${p.page}; ${p.reqs.join(', ') || 'no autoplay row'})`);
@@ -191,7 +192,8 @@ const commands = {
   check(args) {
     const { repo, errors, warnings } = checkRepo(ROOT);
     const isUnchecked = (w) => / with no check yet \(unchecked: true\)$/.test(w.message);
-    for (const w of warnings.filter((x) => args.includes('--all') || !isUnchecked(x))) console.log(`warning ${w.path}${w.line ? `:${w.line}` : ''}  ${w.message}`);
+    const isLater = (w) => / this version of prove cannot make /.test(w.message);
+    for (const w of warnings.filter((x) => args.includes('--all') || !(isUnchecked(x) || isLater(x)))) console.log(`warning ${w.path}${w.line ? `:${w.line}` : ''}  ${w.message}`);
     for (const e of errors) console.log(`error   ${e.path}:${e.line}  ${e.message}`);
     const count = (kind) => repo.features.filter((f) => f.kind === kind).length;
     const reqs = repo.features.reduce((n, f) => n + f.requirements.length, 0);
@@ -204,7 +206,9 @@ const commands = {
     ];
     console.log(`${kinds.join(', ')}; ${reqs} requirements`);
     if (unchecked) console.log(`${unchecked} pages are marked unchecked: true, with musts still to be given a check (--all lists them)`);
-    console.log(`${errors.length} error(s), ${warnings.length - unchecked} other warning(s)`);
+    const later = warnings.filter(isLater).length;
+    if (later) console.log(`${later} time(s) a page asks for what this version of prove cannot make yet (--all lists them)`);
+    console.log(`${errors.length} error(s), ${warnings.length - unchecked - later} other warning(s)`);
     if (errors.length) process.exitCode = 1;
   },
 
@@ -226,6 +230,13 @@ const commands = {
     fs.writeFileSync(path.join(ROOT, TESTS_JSON), `${JSON.stringify(catalogue, null, 1)}\n`);
     const by = Object.keys(SETTINGS.TEST_KINDS).map((k) => `${catalogue.tests.filter((t) => t.kind === k).length} ${k}`).join(', ');
     console.log(`wrote ${TESTS_JSON}: ${catalogue.modules.length} modules; ${by} tests at ${catalogue.ref} (${catalogue.commit.slice(0, 10)}); now proofbook index`);
+  },
+
+  tokens() {
+    const out = path.join(ROOT, 'mockups', '_shared', 'tokens.css');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, tokensCss(JSON.parse(fs.readFileSync(path.join(ROOT, 'brand', 'tokens.json'), 'utf8')), SETTINGS.prefix));
+    console.log('wrote mockups/_shared/tokens.css');
   },
 
   new(args) {

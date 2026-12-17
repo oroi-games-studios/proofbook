@@ -156,7 +156,11 @@ export function defineSite({ topics: starlightSidebarTopics, plugins = [], resul
   if (!starlightSidebarTopics) throw new Error("defineSite: pass the sidebar's plugin, as template-site/astro.config.mjs does: { topics: starlightSidebarTopics }");
   const tokensOut = path.join(ROOT, '.astro', 'proofbook-tokens.css');
   fs.mkdirSync(path.dirname(tokensOut), { recursive: true });
-  fs.writeFileSync(tokensOut, tokensCss(tokens));
+  fs.writeFileSync(tokensOut, tokensCss(tokens, S.prefix));
+  // The site's own stylesheet, src/styles/site.css, or the plain one this package holds, its classes given the prefix.
+  const cssOwn = path.join(ROOT, 'src', 'styles', 'site.css');
+  const cssOut = path.join(ROOT, '.astro', 'proofbook-site.css');
+  if (!fs.existsSync(cssOwn)) fs.writeFileSync(cssOut, fs.readFileSync(new URL('./site.css', import.meta.url), 'utf8').replaceAll('proofbook-', `${S.prefix}-`));
   return defineConfig({
   // mockups/ is served at the site's root: mockups/<product>/x.html is /<product>/x.html.
   ...(fs.existsSync(path.join(ROOT, 'mockups')) ? { publicDir: './mockups' } : {}),
@@ -171,10 +175,11 @@ export function defineSite({ topics: starlightSidebarTopics, plugins = [], resul
       title: SITE_CONFIG.title,
       description: SITE_CONFIG.description,
       components: { Footer: fileURLToPath(new URL('./Footer.astro', import.meta.url)) },
-      customCss: [fileURLToPath(new URL('./site.css', import.meta.url)), tokensOut],
+      customCss: [fs.existsSync(cssOwn) ? cssOwn : cssOut, tokensOut],
       head: [
         { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' } },
         ...(SITE_CONFIG.fonts ? [{ tag: 'link', attrs: { rel: 'stylesheet', href: SITE_CONFIG.fonts } }] : []),
+        { tag: 'meta', attrs: { name: 'proofbook-prefix', content: S.prefix } },
         { tag: 'script', attrs: { type: 'module' }, content: mermaid },
       ],
       plugins: [

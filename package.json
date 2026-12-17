@@ -1,6 +1,6 @@
 {
   "name": "@gislikon/proofbook",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Write what your product promises, then prove it: pictures and runs of the real product, judged by one core, with an extension in each product's own repository.",
   "license": "MIT",
   "type": "module",

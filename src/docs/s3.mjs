@@ -25,16 +25,20 @@ function nearestConfig(from) {
 export function resultsSource(root, env = process.env, home = root) {
   const file = path.join(root, 'validation', 'source.json');
   const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  // A site that gives its names another prefix names its variables by it too: KIT_RESULTS_DIR.
+  const site = path.join(root, 'site.config.json');
+  const prefix = fs.existsSync(site) ? JSON.parse(fs.readFileSync(site, 'utf8').replace(/^\uFEFF/, '')).prefix : null;
+  const of = (name) => env[`PROOFBOOK_${name}`] ?? (prefix ? env[`${prefix.toUpperCase()}_${name}`] : undefined);
   const product = nearestConfig(home);
   const named = product?.results ?? null;
   const namedS3 = named && String(named).startsWith('s3://') ? named : null;
-  const s3 = env.PROOFBOOK_RESULTS_S3 ?? (named ? namedS3 : config.s3 ?? null);
+  const s3 = of('RESULTS_S3') ?? (named ? namedS3 : config.s3 ?? null);
   // A local folder: the environment's, or one named where no S3 prefix is.
   const folder = named && !namedS3 ? path.resolve(product.dir, named) : config.dir ? path.resolve(root, config.dir) : product ? path.join(product.dir, '.results') : null;
   return {
     s3: s3 && !s3.endsWith('/') ? `${s3}/` : s3,
-    profile: env.PROOFBOOK_AWS_PROFILE ?? config.profile ?? null,
-    dir: env.PROOFBOOK_RESULTS_DIR ?? (s3 ? null : folder),
+    profile: of('AWS_PROFILE') ?? config.profile ?? null,
+    dir: of('RESULTS_DIR') ?? (s3 ? null : folder),
     marketing: config.marketing ?? null,
   };
 }

@@ -23,7 +23,15 @@ import { assignTests, isProgramDir, moduleLayers, rowNamesTest, testKindsOf, tes
 // What is one studio's and not the tooling's is read from site.config.json at the repository's root, so the tooling
 // names no studio: its site's title, its word for what it makes and where those pages lie, the groups they are listed
 // in, the ways a requirement is checked, the audiences it serves, where its code and tests are read from.
+/**
+ * The tool's own name, unless site.config.json gives another `prefix`: the prefix of the site's CSS classes and custom properties, of the
+ * results environment variables (PROOFBOOK_RESULTS_DIR) and of the formats it reads and writes (proofbook-test-report/v1).
+ */
+export const KIT_NAME = 'proofbook';
+
 const CONFIG_DEFAULTS = {
+  // What the formats, the site's classes and its custom properties start with, for pages that already use another name.
+  prefix: KIT_NAME,
   title: 'Products',
   description: 'Every product, its features, and how each requirement is checked.',
   monorepo: '',
@@ -67,12 +75,6 @@ const CONFIG_DEFAULTS = {
   newPage: { consumer: 'player', moduleConsumer: 'game' },
 };
 const NESTED = ['product', 'sidebar', 'modules', 'newPage'];
-
-/**
- * The tool's own name, the same everywhere: the prefix of the site's CSS classes and custom properties, of the
- * results environment variables (PROOFBOOK_RESULTS_DIR) and of the formats it reads and writes (proofbook-test-report/v1).
- */
-export const KIT_NAME = 'proofbook';
 
 /** A studio's own configuration (what its site.config.json holds) over the defaults. */
 export function siteConfigOf(own = {}) {
@@ -139,7 +141,7 @@ export function settingsOf(config) {
     // The kind a page names in its front matter: a feature is named as the studio names it (feature, application).
     written: (kind) => (kind === 'feature' ? P.featureKind : kind),
     groupOf: (product) => product.data.group ?? config.defaultGroup,
-    prefix: KIT_NAME,
+    prefix: config.prefix,
   };
   derived.set(config, s);
   return s;
@@ -980,6 +982,7 @@ export function readRunFolder(dir) {
 /** What requirements.json holds: each page's requirements and validation rows, all the browser needs to match. */
 export function requirementsIndex(repo) {
   return {
+    prefix: settingsOfRepo(repo).prefix,
     // The screens each product supports, for Lookbook to capture a request's set on.
     screens: Object.fromEntries(repo.products.filter((a) => a.path && a.data.screens !== undefined).map((a) => [a.id, readScreens(a.data.screens).screens])),
     // The measurable rules of each product's look: the `look:` block of its brand page, brand/<product>.md.
