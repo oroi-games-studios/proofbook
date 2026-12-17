@@ -134,8 +134,8 @@ npx proofbook publish playtest-1
 ## In continuous integration
 
 ```yaml
-- uses: actions/checkout@v4
-- uses: actions/setup-node@v4
+- uses: actions/checkout@v5
+- uses: actions/setup-node@v5
   with: { node-version: 22 }
 - run: npm ci
 - run: npx playwright install --with-deps chromium

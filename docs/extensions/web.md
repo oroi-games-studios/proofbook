@@ -139,6 +139,8 @@ real password in an extension. Walk the sign-in itself in one flow of its own.
 
 ## The browser it uses
 
+When Chromium says that it was unable to draw a picture, the kit asks up to three times more. It retries nothing else.
+
 Chromium, as Playwright installs it. To use one already on the machine, set `PROOFBOOK_BROWSER=chrome` or `msedge`. The
 fonts a machine has decide what text looks like, so make the pictures you keep on one kind of machine, and name the
 font each one uses under [`faces`](../asking-for-pictures.md#your-look).

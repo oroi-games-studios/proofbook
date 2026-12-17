@@ -221,8 +221,17 @@ export function webExtension(product) {
 
     async capture({ session, file }) {
       const { page } = sessionOf(session);
-      await page.screenshot({ path: file, animations: 'disabled', caret: 'hide' });
-      return { pixelRatio: 1 };
+      // Now and then Chromium cannot draw when asked, most of all on a machine with no graphics card. The page stands
+      // still, so asking again gives the picture it would have given. Any other error is told as it is.
+      for (let tries = 1; ; tries += 1) {
+        try {
+          await page.screenshot({ path: file, animations: 'disabled', caret: 'hide' });
+          return { pixelRatio: 1 };
+        } catch (e) {
+          if (tries === 4 || !/Unable to capture screenshot/.test(e.message)) throw e;
+          await new Promise((ok) => { setTimeout(ok, 250 * tries); });
+        }
+      }
     },
 
     async layout({ session }) {
