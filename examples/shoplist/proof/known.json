@@ -1,0 +1,15 @@
+[
+  { "subject": "screen:list", "kind": "still", "settings": { "state": "three-things", "screens": "supported" }, "text": ["Milk", "Coffee"], "result": "pass" },
+  { "subject": "screen:list", "kind": "still", "settings": { "state": "empty" }, "text": ["Milk"], "result": "fail", "because": "shows \"Milk\"" },
+  { "subject": "screen:list", "kind": "still", "settings": { "state": "three-things" }, "notText": ["Milk"], "result": "fail", "because": "does not show \"Milk\"" },
+  { "subject": "screen:planted-faults", "kind": "still", "result": "fail", "because": "cut off: text is cut off: \"This text is cut off" },
+  { "subject": "screen:planted-faults", "kind": "still", "result": "fail", "because": "overlap: drawn over each other: \"One line\", \"Another line\"" },
+  { "subject": "screen:planted-faults", "kind": "still", "result": "fail", "because": "too small: text smaller than 14 px: \"Too small to read\"" },
+  { "subject": "screen:planted-faults", "kind": "still", "result": "fail", "because": "off screen: partly outside the picture" },
+  { "subject": "screen:planted-faults", "kind": "still", "result": "fail", "because": "type: drawn in another face than Arial" },
+  { "subject": "screen:planted-faults", "kind": "still", "result": "fail", "because": "stretched: drawn at a ratio it was not made for" },
+  { "subject": "screen:planted-faults", "kind": "still", "result": "fail", "because": "most of it #ff00aa" },
+  { "subject": "flow:add-and-keep", "outcome": "complete", "result": "pass" },
+  { "subject": "flow:planted-forgets", "outcome": "complete", "result": "fail", "because": "Opens it again: did not see \"milk-listed\"" },
+  { "subject": "screen:planted-error", "outcome": "survive", "driver": "random", "settings": { "steps": 10 }, "result": "fail", "because": "the fifth press breaks" }
+]

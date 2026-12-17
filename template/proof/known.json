@@ -1,0 +1,4 @@
+[
+  { "subject": "screen:home", "kind": "still", "settings": { "state": "greeted" }, "text": ["Hello"], "result": "pass" },
+  { "subject": "screen:planted-cut-off", "kind": "still", "result": "fail", "because": "text is cut off" }
+]

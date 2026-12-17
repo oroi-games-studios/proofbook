@@ -1,0 +1,56 @@
+{
+  "name": "@gislikon/proofbook",
+  "version": "0.1.0",
+  "description": "Write what your product promises, then prove it: pictures and runs of the real product, judged by one core, with an extension in each product's own repository.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gislikon/proofbook.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "proofbook": "src/cli.mjs",
+    "prove": "src/prove-bin.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./extension": "./src/core/extension.mjs",
+    "./kit-web": "./src/kit-web/index.mjs",
+    "./docs": "./src/docs/lib.mjs",
+    "./docs/*": "./src/docs/*",
+    "./site": "./src/site/config.mjs",
+    "./site/*": "./src/site/*"
+  },
+  "files": [
+    "src",
+    "sdk",
+    "template",
+    "template-site",
+    "skills",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "examples": "node test/examples.mjs"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "yaml": "^2.9.1"
+  },
+  "peerDependencies": {
+    "playwright": ">=1.50"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "playwright": "1.62.0"
+  }
+}

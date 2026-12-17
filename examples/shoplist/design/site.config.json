@@ -1,0 +1,9 @@
+{
+  "title": "Shoplist",
+  "description": "What Shoplist does for the people who use it, and the proof that it does.",
+  "groups": { "apps": "Apps" },
+  "sold": ["apps"],
+  "siteRoots": ["README.md", "people", "products", "brand"],
+  "brandPerProduct": true,
+  "newPage": { "consumer": "shopper" }
+}

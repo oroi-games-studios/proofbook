@@ -1,0 +1,11 @@
+{
+  "pages": "design",
+  "results": ".results",
+  "products": {
+    "maze": {
+      "version": "VERSION",
+      "extensions": [{ "command": ["python3", "proof/extension.py"] }],
+      "known": "proof/known.json"
+    }
+  }
+}

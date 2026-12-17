@@ -1,0 +1,8 @@
+{
+  "title": "Maze",
+  "description": "What Maze gives its players, and the proof that it does.",
+  "groups": { "games": "Games" },
+  "sold": ["games"],
+  "siteRoots": ["README.md", "people", "products", "brand"],
+  "newPage": { "consumer": "player" }
+}

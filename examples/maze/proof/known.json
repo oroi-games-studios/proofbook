@@ -1,0 +1,12 @@
+[
+  { "subject": "level:first-steps", "outcome": "win", "driver": "solver", "result": "pass" },
+  { "subject": "level:no-way-out", "outcome": "win", "driver": "solver", "result": "fail", "because": "no way to win" },
+  { "subject": "level:no-way-out", "outcome": "impossible", "driver": "solver", "result": "pass" },
+  { "subject": "level:first-steps", "outcome": "impossible", "driver": "solver", "result": "fail", "because": "there is a way" },
+  { "subject": "level:only-a-pit", "outcome": "win", "driver": "random", "result": "fail", "because": "ended in lose" },
+  { "subject": "level:only-a-pit", "outcome": "lose", "driver": "random", "result": "pass" },
+  { "subject": "level:first-steps", "outcome": "win", "driver": "replay", "expect": { "events": { "key": { "exactly": 2 } } }, "result": "fail", "because": "key happened 1 time" },
+  { "subject": "level:first-steps", "outcome": "survive", "driver": "random", "settings": { "steps": 400 }, "expect": { "never": ["has-key"] }, "result": "fail", "because": "\"has-key\" must never hold" },
+  { "subject": "level:the-pit", "kind": "still", "settings": { "resolution": "1280x720", "state": "has-key" }, "result": "pass" },
+  { "subject": "level:the-pit", "kind": "still", "settings": { "resolution": "1920x1080" }, "result": "fail", "because": "the request asks for 1920x1080" }
+]

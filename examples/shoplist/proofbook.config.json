@@ -1,0 +1,11 @@
+{
+  "pages": "design",
+  "results": ".results",
+  "products": {
+    "shoplist": {
+      "version": "VERSION",
+      "extensions": [{ "module": "proof/extension.mjs" }],
+      "known": "proof/known.json"
+    }
+  }
+}

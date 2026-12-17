@@ -1,0 +1,4 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Planted error</title>
+<p id="n">0</p><button>Count</button>
+<script>let n = 0; document.querySelector('button').onclick = () => { n += 1; document.getElementById('n').textContent = n; if (n === 5) throw new Error('planted: the fifth press breaks'); };</script>
+</html>

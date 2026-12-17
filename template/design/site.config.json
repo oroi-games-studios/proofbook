@@ -1,0 +1,8 @@
+{
+  "title": "My product",
+  "description": "What it does for the people who use it, and the proof that it does.",
+  "groups": { "products": "Products" },
+  "sold": ["products"],
+  "siteRoots": ["README.md", "people", "products", "brand"],
+  "newPage": { "consumer": "customer" }
+}

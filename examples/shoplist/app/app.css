@@ -1,0 +1,13 @@
+:root { --ink: #1f2a2e; --paper: #fbf7ee; --leaf: #2f6b4f; --line: #d9d2c3; }
+@media (prefers-color-scheme: dark) { :root { --ink: #fbf7ee; --paper: #1f2a2e; --leaf: #8fd0ad; --line: #47565b; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.5 Arial, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: 24px; }
+.row { display: flex; gap: 8px; }
+input:not([type]), #new { flex: 1; min-width: 0; font: inherit; padding: 10px; color: inherit; background: var(--paper); border: 2px solid var(--line); }
+button { font: inherit; padding: 10px 16px; border: 0; background: var(--leaf); color: var(--paper); }
+ul { list-style: none; padding: 0; }
+li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+li label { flex: 1; overflow-wrap: anywhere; }
+li input { width: 24px; height: 24px; accent-color: var(--leaf); }
+li.done label { text-decoration: line-through; }

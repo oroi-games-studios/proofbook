@@ -1,0 +1,11 @@
+---
+// Starlight's own footer, and on every page the script that fills in the states of requirements from the latest
+// test runs.
+import Default from '@astrojs/starlight/components/Footer.astro';
+---
+
+<Default><slot /></Default>
+
+<script>
+  import './validation-states.mjs';
+</script>

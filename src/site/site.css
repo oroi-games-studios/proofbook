@@ -1,0 +1,169 @@
+/* The site. Every colour, face and size comes from brand/tokens.json. */
+
+:root {
+  --sl-font: var(--proofbook-font-body);
+  --sl-font-mono: var(--proofbook-font-mono);
+  --sl-color-accent-low: var(--proofbook-color-ink);
+  --sl-color-accent: var(--proofbook-color-accent);
+  --sl-color-accent-high: var(--proofbook-color-quiet-tint);
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: var(--proofbook-color-quiet-tint);
+  --sl-color-accent: var(--proofbook-color-accent);
+  --sl-color-accent-high: var(--proofbook-color-ink);
+  --sl-color-white: var(--proofbook-color-ink);
+  --sl-color-gray-2: var(--proofbook-color-ink);
+  --sl-color-gray-3: var(--proofbook-color-ink-soft);
+}
+
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3 {
+  font-weight: 600;
+}
+
+/* A mockup, live in the page. */
+iframe.mockup {
+  width: 100%;
+  height: auto; /* Starlight sizes embeds by aspect ratio; a mockup is a screen, read at 16:9 or taller */
+  aspect-ratio: 16 / 10;
+  min-height: 460px;
+  border: 1px solid var(--proofbook-color-rule);
+  display: block;
+}
+
+/* A diagram sits on a light panel in either theme, as it is drawn in the brand's light colours. */
+pre.mermaid {
+  background: var(--proofbook-color-paper);
+  border: 1px solid var(--proofbook-color-rule);
+  padding: 1rem;
+  margin-block: 1.5rem;
+  text-align: center;
+  color: var(--proofbook-color-ink);
+}
+
+/* A feature's line under its title, and its Results table at the end of the page. */
+.proofbook-glance {
+  margin-block: 1.5rem 2rem;
+}
+.proofbook-glance table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--sl-text-sm);
+}
+.proofbook-glance th,
+.proofbook-glance td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--sl-color-gray-5);
+}
+.proofbook-glance th {
+  font-family: var(--proofbook-font-mono);
+  font-weight: 400;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+}
+.proofbook-kicker,
+.proofbook-id {
+  font-family: var(--proofbook-font-mono);
+  white-space: nowrap;
+}
+.proofbook-kicker {
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sl-color-gray-3);
+  margin-bottom: 0.75rem;
+}
+.proofbook-chip {
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 0.1rem 0.45rem;
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
+}
+.proofbook-note {
+  font-size: var(--sl-text-xs);
+  color: var(--sl-color-gray-3);
+  margin-top: 0.5rem;
+}
+
+/* The four states, each on its tint with its deep shade as text (4.5:1 or better). */
+.proofbook-state {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  font-family: var(--proofbook-font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.proofbook-state-pass { background: var(--proofbook-color-pass-tint); color: var(--proofbook-color-pass-deep); }
+.proofbook-state-fail { background: var(--proofbook-color-fail-tint); color: var(--proofbook-color-fail-deep); }
+.proofbook-state-not-run { background: var(--proofbook-color-wait-tint); color: var(--proofbook-color-wait-deep); }
+.proofbook-state-no-check { background: var(--proofbook-color-quiet-tint); color: var(--proofbook-color-ink); }
+/* Before the latest runs are read, and when they cannot be. */
+.proofbook-state:empty::before { content: '…'; }
+.proofbook-state-unknown { background: var(--proofbook-color-quiet-tint); color: var(--proofbook-color-ink); }
+
+/* A feature's counts, one chip per state it has. */
+.proofbook-counts { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; }
+.proofbook-count {
+  padding: 0.05rem 0.4rem;
+  font-family: var(--proofbook-font-mono);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+/* The tests that decided a requirement: folded until opened. */
+.proofbook-tests { margin-top: 0.35rem; font-size: var(--sl-text-xs); }
+.proofbook-tests summary { cursor: pointer; color: var(--sl-color-gray-3); }
+.proofbook-tests[open] summary { margin-bottom: 0.25rem; }
+.proofbook-tests.proofbook-tests-failed summary { color: var(--proofbook-color-fail-deep); }
+.proofbook-tests ul { margin: 0 0 0.4rem; padding-left: 0; list-style: none; max-height: 18rem; overflow-y: auto; }
+.proofbook-tests li { display: flex; gap: 0.4rem; align-items: baseline; margin: 0.15rem 0; overflow-wrap: anywhere; }
+.proofbook-tests li .proofbook-outcome { flex: none; }
+.proofbook-tests-none { margin: 0 0 0.4rem; color: var(--sl-color-gray-3); font-style: italic; }
+.proofbook-tests-check { margin: 0.35rem 0 0.15rem; font-family: var(--proofbook-font-mono); font-size: 0.7rem; color: var(--sl-color-gray-3); overflow-wrap: anywhere; }
+.proofbook-outcome { font-family: var(--proofbook-font-mono); font-size: 0.65rem; text-transform: uppercase; padding: 0 0.3rem; }
+.proofbook-outcome-pass { background: var(--proofbook-color-pass-tint); color: var(--proofbook-color-pass-deep); }
+.proofbook-outcome-fail { background: var(--proofbook-color-fail-tint); color: var(--proofbook-color-fail-deep); }
+.proofbook-outcome-skip { background: var(--proofbook-color-wait-tint); color: var(--proofbook-color-wait-deep); }
+
+/* The runs a page's states come from. */
+.proofbook-runs { border-left: 3px solid var(--proofbook-color-accent); padding: 0.5rem 1rem; font-size: var(--sl-text-sm); }
+.proofbook-runs ul { margin: 0.25rem 0; }
+.proofbook-runs-problem { color: var(--proofbook-color-fail-deep); }
+
+/* A page written up from a feature record, whose musts still wait for their checks. */
+.proofbook-unchecked { border-left: 3px solid var(--proofbook-color-wait); padding-left: 0.6rem; }
+
+/* A colour swatch on a brand page: <span class="proofbook-swatch" style="--swatch: #E4572E"></span> */
+.proofbook-swatch {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 3px;
+  border: 1px solid var(--sl-color-gray-5);
+  background: var(--swatch);
+  vertical-align: middle;
+}
+
+/* A picture test's captures, under its line in the list: small thumbnails, the failed ones first and outlined. */
+.proofbook-tests ul.proofbook-tests-pictures { max-height: none; overflow: visible; }
+.proofbook-tests-pictures li { flex-wrap: wrap; }
+.proofbook-pictures { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.25rem 0 0.6rem; }
+.proofbook-pictures:empty { display: none; }
+.proofbook-picture { width: 6.25rem; margin: 0; }
+.proofbook-picture a { display: block; border: 1px solid var(--sl-color-gray-5); }
+.proofbook-picture img { display: block; width: 100%; height: 5rem; object-fit: cover; object-position: top; }
+.proofbook-picture-failed a { border: 2px solid var(--proofbook-color-accent); }
+.proofbook-picture figcaption { margin-top: 0.15rem; font-size: 0.65rem; line-height: 1.3; color: var(--sl-color-gray-3); }
+.proofbook-picture-problem {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  color: var(--proofbook-color-fail-deep); overflow-wrap: anywhere;
+}
