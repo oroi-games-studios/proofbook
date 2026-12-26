@@ -2,8 +2,9 @@
 // they say where a requirement's state goes (data-req), where a feature's counts go (data-features), where its tests
 // go (data-req-tests) and where the runs read are named (data-proofbook-runs). Matching is match.mjs's, as the CLI's is.
 
-import { countStates, loadLatest, requirementStatus, resultsOfRuns } from '../docs/match.mjs';
+import { countStates } from '../docs/match.mjs';
 import { captureViews, failuresFirst, pictureUrl } from './pictures.mjs';
+import { readStates } from './states.mjs';
 
 // The prefix of the site's classes and attributes. The page names it, since a site may choose its own.
 const P = document.querySelector('meta[name="proofbook-prefix"]')?.content ?? 'proofbook';
@@ -145,21 +146,16 @@ function unavailable(reason) {
 async function main() {
   if (!document.querySelector(`[data-req], [data-features], [data-${P}-runs]`)) return;
   let index;
-  let latest;
   try {
     index = await getJson('/requirements.json');
-    latest = await loadLatest((p) => getJson(`/results/${p}`));
   } catch (e) {
     unavailable(e.message);
     return;
   }
-  const { results } = resultsOfRuns(index.features, latest.runs, latest.tests);
-  const byReq = new Map();
-  const byPath = new Map();
-  for (const f of index.features) {
-    const statuses = requirementStatus(f, results);
-    byPath.set(f.path, statuses);
-    for (const s of statuses) byReq.set(s.id, s);
+  const { unknown, runs, problems, byReq, byPath } = await readStates(index.features, (p) => getJson(`/results/${p}`));
+  if (unknown) {
+    unavailable(unknown);
+    return;
   }
   for (const span of document.querySelectorAll('[data-req]')) {
     const s = byReq.get(span.dataset.req);
@@ -172,7 +168,7 @@ async function main() {
   for (const span of document.querySelectorAll('[data-features]')) {
     fillCounts(span, span.dataset.features.split(' ').flatMap((p) => byPath.get(p) ?? []));
   }
-  for (const box of document.querySelectorAll(`[data-${P}-runs]`)) fillRuns(box, latest.runs, latest.problems);
+  for (const box of document.querySelectorAll(`[data-${P}-runs]`)) fillRuns(box, runs, problems);
 }
 
 main();
