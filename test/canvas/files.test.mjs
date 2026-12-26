@@ -250,6 +250,19 @@ test('Site.Canvas.KeepsBoth: a change taken back before it was saved is no chang
   await done(page);
 });
 
+test('Site.Canvas.KeepsBoth: a change that could not be saved and was taken back is warned of no longer [PSCANVAS-R25]', async () => {
+  const site = await studio({ make: (root) => put(root, 'Mine', MINE) });
+  const page = await openBoard(site, '?board=Mine');
+  await page.route('**/canvas/board.json*', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
+  await press(page, 'a');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector('#unsaved');
+  await page.keyboard.press('Control+KeyZ');
+  await saved(page);
+  assert.deepEqual(readBoardFile(site.root, 'Mine'), MINE);
+  await done(page);
+});
+
 test('Site.Canvas.KeepsBoth: a board whose file is deleted meanwhile is not lost without a word [PSCANVAS-R25]', async () => {
   const site = await studio({ make: (root) => put(root, 'Mine', MINE) });
   const page = await openBoard(site, '?board=Mine');

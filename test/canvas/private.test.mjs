@@ -226,6 +226,13 @@ test('Site.Canvas.Private: the dev server hands none of them out by its path, in
   for (const at of copies) for (const end of ['', '?import']) assert.ok(!passes(`${asPath(path.join(at, 'questions/bell/q901.md'))}${end}`), `${at}${end}`);
   for (const url of ['/.agents/copy/questions/bell/q901.md', '/.agents/copy/notes.md', '/tools/copy/questions/bell/q901.md?import', `${asPath(path.join(beside, 'notes.md'))}?import`]) assert.ok(!passes(url), `${url} is not handed out`);
   assert.throws(() => plugin.load(path.join(beside, 'notes.md')), /canvas alone/);
+  // Nor one of these folders alone, with nothing to say what it is a copy of.
+  for (const dir of ['tools/old/questions/bell', 'node_modules/copy/proposals', 'tools/boards/products']) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    const file = dir.includes('boards') ? 'bell.canvas' : 'one.md';
+    fs.writeFileSync(path.join(root, dir, file), 'words');
+    for (const url of [`/${dir}/${file}`, `/${dir}/${file}?import`, `${asPath(path.join(root, dir, file))}?import`]) assert.ok(!passes(url), `${url} is not handed out`);
+  }
   for (const url of ['/tools/copy/notes.md', '/products/shoplist/?q=.agents', asPath(path.resolve('package.json')), asPath(path.resolve('src/site/canvas/app.mjs')), `${asPath(path.join(root, 'node_modules/.vite/deps/x.js'))}?v=1`]) assert.ok(passes(url), `${url} is served`);
   fs.rmSync(beside, { recursive: true });
   // However a file is asked for, no plugin is given one of these to read.

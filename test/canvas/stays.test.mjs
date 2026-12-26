@@ -75,6 +75,26 @@ test('Site.Canvas.Stays: no card that is left moves when pages are added, change
   } finally { await again.close(); }
 });
 
+test('Site.Canvas.Stays: a card that comes while the board is open is kept where it was put, one after another [PSCANVAS-R15, PSCANVAS-R16]', async () => {
+  const site = await studio();
+  const page = await openBoard(site, '?product=shoplist');
+  await page.keyboard.press('Shift+Digit1');
+  await saved(page);
+  for (const n of [203, 201, 202]) {
+    fs.writeFileSync(path.join(site.root, `questions/shoplist/high/q${n}-more.md`), questionFile(n, `One more that matters, ${n}?`, { impact: 'high' }));
+    await page.waitForSelector(`.card[data-card="shoplist/Q${n}"]`);
+    await until(() => readBoardFile(site.root, 'products/shoplist').nodes.some((x) => x.ref === `shoplist/Q${n}`), Boolean, `the board's file holds the place of ${n}`);
+  }
+  await saved(page);
+  const signs = await page.evaluate(() => [...document.querySelectorAll('.card .new')].map((e) => e.closest('.card').getBoundingClientRect().bottom - e.getBoundingClientRect().bottom));
+  assert.ok(signs.length === 3 && signs.every((left) => left > 1), `the sign that a card is new lies whole on it: ${signs}`);
+  const at = await places(page);
+  await done(page);
+  const again = await openBoard(site, '?product=shoplist');
+  assert.deepEqual(await places(again), at);
+  await done(again);
+});
+
 test('Site.Canvas.Stays: a frame is laid out afresh only when asked, and no other with it [PSCANVAS-R17]', async () => {
   const site = await studio();
   const page = await openBoard(site, '?product=shoplist');

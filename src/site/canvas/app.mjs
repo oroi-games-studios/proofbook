@@ -975,8 +975,8 @@ const saver = {
   },
   async save(keepalive = false) {
     if (this.busy || this.asking || locked.why || !this.dirty()) {
-      // A change taken back before it was saved leaves nothing of the owner's to ask about.
-      if (!this.dirty()) Object.assign(this, { byHand: false, since: null });
+      // A change taken back before it was saved leaves nothing of the owner's to ask about, or to warn of.
+      if (!this.dirty()) Object.assign(this, { byHand: false, since: null, problem: null });
       status();
       return;
     }
@@ -1550,6 +1550,8 @@ async function readPages(goto = null) {
   if (KIND === 'product' && !boardOf(BOARD)) { if (!locked.why) lock('this product is no longer in the pages', 'pages'); return; }
   if (locked.by === 'pages') lock(null);
   refresh();
+  // The place that a new card was given is kept from now on, as every other's is.
+  if (data.local && KIND !== 'studio' && saver.dirty()) saver.soon(false);
   if (goto) go(goto);
 }
 async function follow() {

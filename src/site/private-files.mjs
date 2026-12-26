@@ -52,10 +52,13 @@ function isInCopy(file) {
   }
   return false;
 }
+const isPage = (file) => /\.(md|mdx|markdown|canvas)$/i.test(file);
+/** Whether a file is a page in a folder with the name of one of these, wherever it lies: a copy may lack the settings. */
+const isLikeOne = (file) => isPage(file) && path.dirname(file).toLowerCase().split(/[\\/]/).some((d) => PRIVATE_DIRS.includes(d));
 /** Whether a file is in a folder of the site's that starts with a dot, but for the one its own tools write for it. */
 const isHidden = (base, file) => isIn(base, file) && path.relative(base, file).split(path.sep).some((d) => d.startsWith('.') && !['.astro', '.well-known'].includes(d)) && isFile(file);
 /** Whether a file is a page that belongs to no part of the site. */
-const isForeign = (base, file) => /\.(md|mdx|markdown|canvas)$/i.test(file) && !isIn(base, file) && isFile(file);
+const isForeign = (base, file) => isPage(file) && !isIn(base, file) && isFile(file);
 
 /** Says of a file's path whether it is one nobody is handed. It answers the same for one that is not there. */
 export function privateFile(root) {
@@ -69,7 +72,9 @@ export function privateFile(root) {
     if (process.platform === 'win32' && /^[\\/]{2}/.test(full) && !/^[\\/]{2}/.test(base)) return true;
     const real = realPath(full);
     if (dirs.some((d) => isIn(d, full) || isIn(d, real) || isIn(realPath(d), real))) return true;
-    if (published.some((d) => isIn(d, real)) || isPackage(real)) return false;
+    if (published.some((d) => isIn(d, real))) return false;
+    if (isLikeOne(real)) return true;
+    if (isPackage(real)) return false;
     return isInCopy(real) || bases.some((b) => isHidden(b, full) || isHidden(b, real)) || bases.every((b) => isForeign(b, real));
   };
 }
