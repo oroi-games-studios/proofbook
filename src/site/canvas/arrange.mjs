@@ -57,7 +57,7 @@ export function linesOf(text, px, width) {
   }
   return lines;
 }
-const longestWord = (text, px) => Math.max(...String(text).split(/\s+/).map((w) => textWidth(w, px)));
+export const longestWord = (text, px) => Math.max(...String(text).split(/\s+/).map((w) => textWidth(w, px)));
 /** The narrowest box a name fits above in at most so many lines. */
 function widthFor(text, px, lines) {
   let w = longestWord(text, px);

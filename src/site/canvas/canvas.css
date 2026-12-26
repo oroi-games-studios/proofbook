@@ -87,7 +87,7 @@ header nav { white-space: nowrap; font-size: 13px; }
 .card.stack.sel { box-shadow: 0 0 0 calc(2px * var(--up)) var(--ink); }
 .card.held { opacity: .75; z-index: 7; }
 .dim { opacity: .2; }
-.card h3 { margin: 0; font-weight: 650; overflow-wrap: anywhere; hyphens: auto; flex: none; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.card h3 { margin: 0; font-weight: 650; overflow-wrap: anywhere; flex: none; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .card p { margin: 0; }
 .kind { font: 600 11px/1.3 var(--mono); color: var(--soft); display: flex; justify-content: space-between; gap: 8px; flex: none; white-space: nowrap; }
 .kind span:first-child { overflow: hidden; text-overflow: ellipsis; }
@@ -110,7 +110,8 @@ header nav { white-space: nowrap; font-size: 13px; }
 .shot.empty { border-style: dashed; }
 
 /* Three distances. The box of a card never changes, so nothing moves as one comes closer. */
-.far .card h3 { font-size: calc(13px * var(--up)); line-height: 1.1; padding-bottom: .12em; -webkit-line-clamp: var(--lines, 4); }
+/* Far away a long word of a title still fits on a line, if need be a little smaller. */
+.far .card h3 { font-size: max(calc(9.5px * var(--up)), min(calc(13px * var(--up)), var(--word, 99px))); line-height: 1.1; padding-bottom: .12em; -webkit-line-clamp: var(--lines, 4); }
 .far .card .sum { font-size: calc(12px * var(--up)); line-height: 1.35; }
 .far .card.stack .n { font-size: 1.35em; }
 .mid .card .kind { font-size: 15px; }

@@ -455,7 +455,8 @@ export function readCards(root, { priv = false, since = () => null } = {}) {
   return {
     title: repo.config.title, prefix: s.prefix, studio, one: P.one, many: P.many,
     groups: s.GROUPS.map((id) => ({ id, title: s.GROUP_TITLES[id] })), boards, cards: sent, ties: [...ties.values()],
-    features: requirementsIndex(repo).features,
+    // Their words are shown as a card shows words. Nothing is matched by them.
+    features: requirementsIndex(repo).features.map((f) => ({ ...f, requirements: f.requirements.map((r) => ({ ...r, text: plain(r.text) })) })),
   };
 }
 

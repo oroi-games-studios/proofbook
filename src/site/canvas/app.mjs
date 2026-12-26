@@ -6,7 +6,7 @@
 // nothing done here can change a page, and nothing a page does can move a card.
 
 import {
-  GAP, LINE, PAD, PX, around, linesOf, middleIn, rectOf, settle, sizeOfKind, tidy,
+  GAP, LINE, PAD, PX, around, linesOf, longestWord, middleIn, rectOf, settle, sizeOfKind, tidy,
 } from './arrange.mjs';
 import {
   Journal, addEdge, addNode, carried, copyOf, docOf, emptyDoc, moveBy, newId, nodeForCard, remove, resolver, setEdge, setNode, without,
@@ -364,6 +364,7 @@ function draw() {
       e.style.setProperty('--most', item.node.band ? most({ band: item.node.band }, nameLines(item.node.label ?? '', PX.group, item.w)) : 3);
     } else {
       e.setAttribute('aria-label', wordsOf(f));
+      e.style.setProperty('--word', `${Math.floor((item.w - 30) / longestWord(firstWords(f.short ?? f.title), 1))}px`);
       e.style.setProperty('--lines', `var(--l${Math.round(item.h)}-${sumRows(f, item.w)})`);
       const sig = JSON.stringify([f, item.w, item.h], (k, v) => (typeof v === 'function' ? 1 : v));
       if (e.sig !== sig) { e.sig = sig; e.painted = null; }
@@ -405,6 +406,9 @@ function drawSheet() {
 const distanceOf = (k) => (k < FAR ? 'far' : k >= NEAR ? 'near' : 'mid');
 let distance = null;
 const heights = () => new Set(scene.all.map((i) => Math.round(i.h)));
+
+/** The words of a title that may be in view when it is cut short: a long one after them makes nothing smaller. */
+const firstWords = (title) => String(title).split(/\s+/).slice(0, 7).join(' ');
 
 /** Moves the view, and draws the cards that have come into it or are seen from another distance. */
 let frame = 0;
@@ -490,7 +494,7 @@ function remember() {
   clearTimeout(rememberIn);
   rememberIn = setTimeout(() => {
     const r = seenRect();
-    try { localStorage.setItem(viewKey, JSON.stringify({ x: r.x + r.w / 2, y: r.y + r.h / 2, k: view.k })); } catch { /* a private window keeps none */ }
+    try { localStorage.setItem(viewKey, JSON.stringify(isWhole() ? { whole: true } : { x: r.x + r.w / 2, y: r.y + r.h / 2, k: view.k })); } catch { /* a private window keeps none */ }
   }, 250);
 }
 const MIN = 0.04;
@@ -508,7 +512,10 @@ function lookAt(box, limit = 1) {
   const k = Math.min(limit, (viewEl.clientWidth - 40) / box.w, (viewEl.clientHeight - foot - head) / box.h);
   look(box.x + box.w / 2, box.y + box.h / 2 + (foot - head) / 2 / k, k);
 }
-const fit = () => lookAt(scene.sheet ?? scene.board);
+let fitted = null;
+const fit = () => { lookAt(scene.sheet ?? scene.board); fitted = scene.sheet ? null : { ...view }; };
+/** The view is still the one that shows the whole board, so it follows the size of the window. */
+const isWhole = () => !!fitted && ['x', 'y', 'k'].every((at) => view[at] === fitted[at]);
 function zoom(k, mx = viewEl.clientWidth / 2, my = viewEl.clientHeight / 2) {
   const to = Math.min(MAX, Math.max(MIN, k));
   view.x = mx - (mx - view.x) * to / view.k;
@@ -1403,7 +1410,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (e.key === ' ') spare = false; });
 addEventListener('blur', () => { spare = false; });
-addEventListener('resize', () => apply());
+addEventListener('resize', () => { if (isWhole()) fit(); else apply(); });
 
 // ---------- what changes while the board is open ----------
 

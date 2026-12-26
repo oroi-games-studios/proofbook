@@ -249,3 +249,20 @@ test('Site.Canvas.Moves: a board opens where it was left, unless a link names a 
   await isAt(page, 'SL02X', 'a link that names a card');
   await done(page);
 });
+
+test('Site.Canvas.Moves: a board seen whole is seen whole again in a window of another size [PSCANVAS-R5] [PSCANVAS-R31]', async () => {
+  const site = await studio();
+  const page = await openBoard(site, '?product=shoplist');
+  await page.waitForTimeout(400);
+  const wide = (await view(page)).k;
+  await page.setViewportSize({ width: 900, height: 600 });
+  await settle(page);
+  const narrow = (await view(page)).k;
+  assert.ok(narrow < wide * 0.9, `the whole board is still in view: ${narrow}, and was ${wide}`);
+  await page.waitForTimeout(400);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.reload();
+  await page.waitForSelector('html[data-ready=all]');
+  assert.ok((await view(page)).k > narrow * 1.1, 'and it fills the larger window when opened there');
+  await done(page);
+});
