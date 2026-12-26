@@ -182,10 +182,12 @@ export async function loadLatest(get) {
       continue;
     }
     runs.push({ ...meta, suites });
-    for (const report of (meta.reports ?? []).filter((r) => suites.includes(r.suite))) {
+    const reports = (meta?.reports ?? []).filter((r) => suites.includes(r.suite));
+    for (const suite of suites.filter((s) => !reports.some((r) => r.suite === s))) problems.push(`${run}/run.json: it names no report of ${suite}`);
+    for (const report of reports) {
       try {
         const read = readReport(await get(`${run}/${report.file}`));
-        if (read) tests.push(...read.map((t) => ({ ...t, run })));
+        if (read) tests.push(...read.map((t) => ({ ...t, run }))); else problems.push(`${run}/${report.file}: it is no test report`);
       } catch (e) {
         problems.push(`${run}/${report.file}: ${e.message}`);
       }

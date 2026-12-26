@@ -11,9 +11,9 @@ import {
 import {
   Journal, addEdge, addNode, carried, copyOf, docOf, emptyDoc, moveBy, newId, nodeForCard, remove, resolver, setEdge, setNode, without,
 } from './board.mjs';
-import { KINDS, countWords, countsOf, drawFace, el, measure, sumRows, waitWords, weight, wordsOf } from './faces.mjs';
+import { KINDS, countWords, drawFace, el, measure, sumRows, waitWords, weight, wordsOf } from './faces.mjs';
 import { captureViews, failuresFirst, pictureUrl } from '../pictures.mjs';
-import { readStates, statesOf } from '../states.mjs';
+import { countsOf, readStates, statesOf } from '../states.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -75,13 +75,15 @@ async function readRuns() {
 
 const faces = new Map();
 const statusesOf = (file) => states?.byPath.get(file) ?? [];
+/** Whether some results could not be read, so that one which is missing may be among them. */
+const unread = () => Boolean(states?.unknown || states?.problems.length);
 
 /** The checks of a picture, a run or a page's checks of one way, each with its state from the runs. */
 function checksOf(card) {
   return card.checks.map(({ way, check }) => {
     const rows = statusesOf(card.file).flatMap((s) => s.checks.filter((c) => c.way === way && c.check === check).map((c) => ({ req: s.id, ...c })));
     const results = rows.map((r) => r.result?.result ?? 'not run');
-    const state = !rows.length ? 'no check' : states.unknown ? 'unknown' : results.includes('fail') ? 'fail' : results.every((r) => r === 'pass') ? 'pass' : 'not run';
+    const state = !rows.length ? 'no check' : results.includes('fail') ? 'fail' : results.every((r) => r === 'pass') ? 'pass' : unread() && rows.some((r) => !r.result) ? 'unknown' : 'not run';
     const seen = [...new Map(rows.map((r) => [`${r.result?.run}`, r])).values()];
     return { id: null, text: `${check === card.ref ? '' : `${check} `}${rows.map((r) => r.req).join(', ')}`.trim(), state, checks: seen.map((r) => ({ way, check, result: r.result })) };
   });
@@ -149,7 +151,7 @@ function faceOf(item) {
   }
   f.counts ??= countsOf(f.states ?? []);
   f.failing = f.counts.some(([s]) => s === 'fail');
-  f.unknown = states?.unknown ?? null;
+  f.unknown = unread();
   if (item.kind !== 'stack' && item.kind !== 'note') faces.set(id, f);
   return { ...f, ...marksOf(item) };
 }
@@ -1130,8 +1132,8 @@ function counts() {
   const failing = new Set([...cards.filter((c) => c.page).flatMap((c) => statusesOf(c.file)), ...scene.items.filter((i) => i.req).map((i) => states?.byReq.get(i.req)).filter(Boolean)].filter((x) => x.state === 'fail').map((x) => x.id)).size;
   const waiting = new Set(waitsOn(cards).map((c) => c.id)).size;
   const f = $('fails');
-  f.textContent = !states ? 'Reading the runs…' : states.unknown ? 'Failing: unknown' : failing ? `${failing} failing` : 'None failing';
-  f.title = states?.unknown ? `No results could be read: ${states.unknown}` : 'Requirements that fail. Press to go to the next card with one';
+  f.textContent = !states ? 'Reading the runs…' : failing ? `${unread() ? 'At least ' : ''}${failing} failing` : unread() ? 'Failing: unknown' : 'None failing';
+  f.title = unread() && !failing ? 'Results could not be read, so whether any requirement fails is not known' : 'Requirements that fail. Press to go to the next card with one';
   f.className = `btn${failing ? ' fails' : ''}`;
   f.disabled = !failing;
   const w = $('waits');
@@ -1140,7 +1142,7 @@ function counts() {
   w.className = `btn${waiting ? ' waits' : ''}`;
   w.disabled = !waiting;
   const runs = $('runs');
-  const said = states?.unknown ? `No results could be read: ${states.unknown}. Every state from a run is unknown.` : states?.problems.length ? `Not read: ${states.problems.join('; ')}` : '';
+  const said = states?.unknown ? `No results could be read: ${states.unknown}. Every state from a run is unknown.` : states?.problems.length ? `Some results could not be read, and what they would say is unknown: ${states.problems.join('; ')}.` : '';
   if (said && !runs) $('said').append(el('p', { id: 'runs', role: 'status' }, said)); else if (said) runs.textContent = said; else runs?.remove();
 }
 /** The cards a count is made of, in the order they are gone to: on the board, and in the stacks. */

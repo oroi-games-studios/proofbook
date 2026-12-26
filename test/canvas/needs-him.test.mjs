@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { commit, questionFile } from './studio.mjs';
+import { FIRST_RUN, commit, publish, questionFile } from './studio.mjs';
 import { card, cards, done, openBoard, studio, until, view } from './browser.mjs';
 
 const latest = (root) => path.join(root, '.results', 'latest.json');
@@ -64,6 +64,44 @@ test('Site.Canvas.NeedsHim: with results that cannot be read, no count of failur
     if (query === '?product=bell') assert.match((await card(page, 'BELL1')).text, /2 unknown/);
     await done(page);
   }
+});
+
+/** Every way a run that is named can be one that says nothing. */
+const BROKEN = {
+  'the run is gone': (dir) => fs.rmSync(dir, { recursive: true }),
+  'what the run says of itself is cut short': (dir) => fs.writeFileSync(path.join(dir, 'run.json'), '{ "run": "ru'),
+  'the run names no report': (dir) => fs.writeFileSync(path.join(dir, 'run.json'), '{ "run": "run-1", "reports": [] }'),
+  'its report is gone': (dir) => fs.rmSync(path.join(dir, 'all.json')),
+  'its report is cut short': (dir) => fs.writeFileSync(path.join(dir, 'all.json'), fs.readFileSync(path.join(dir, 'all.json'), 'utf8').slice(0, 400)),
+  'its report is of another kind': (dir) => fs.writeFileSync(path.join(dir, 'all.json'), '{ "format": "something-else/v1" }'),
+};
+test('Site.Canvas.NeedsHim: a run that is named and cannot be read leaves the count and every state from it unknown [PSCANVAS-R37]', async () => {
+  for (const [how, breakIt] of Object.entries(BROKEN)) {
+    const site = await studio({ make: (root) => breakIt(path.join(root, '.results/run-1')) });
+    const page = await openBoard(site, '?product=shoplist');
+    assert.equal(await failing(page), 'Failing: unknown', how);
+    assert.match(await page.textContent('#runs'), /could not be read.*run-1/, how);
+    for (const c of await cards(page)) assert.doesNotMatch(c.text, /\d+ (pass|fail|not run)/, `${how}: ${c.key} says a state no run gave`);
+    assert.match((await card(page, 'stack:know/unit test')).text, /unknown/);
+    await done(page);
+  }
+});
+
+test('Site.Canvas.NeedsHim: with one of two runs that cannot be read, only what it may have said is unknown, and the count says so [PSCANVAS-R37]', async () => {
+  const site = await studio({ make(root) {
+    publish(root, 'run-1', '2026-03-01T10:00:00Z', (name, id) => (/^Bell/.test(name) ? null : FIRST_RUN(name, id)));
+    publish(root, 'run-2', '2026-03-02T10:00:00Z', (name) => (/^Bell/.test(name) ? 'pass' : null), 'tests:bell');
+    fs.rmSync(path.join(root, '.results/run-2/all.json'));
+  } });
+  const page = await openBoard(site, '?product=bell');
+  assert.equal(await failing(page), 'Failing: unknown');
+  assert.match((await card(page, 'BELL1')).text, /2 unknown/);
+  await done(page);
+  const shop = await openBoard(site, '?product=shoplist');
+  assert.equal(await failing(shop), 'At least 4 failing');
+  assert.match((await card(shop, 'SL01X')).text, /3 pass/, 'what the other run says stands');
+  assert.match((await card(shop, 'SL09X')).text, /2 pass, 1 no check, 1 unknown/, 'what no run that was read has reached may be in the other');
+  await done(shop);
 });
 
 test('Site.Canvas.NeedsHim: a card that waits says for how many days, by the history of the pages [PSCANVAS-R38]', async () => {

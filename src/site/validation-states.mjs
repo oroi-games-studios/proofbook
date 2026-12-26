@@ -2,9 +2,8 @@
 // they say where a requirement's state goes (data-req), where a feature's counts go (data-features), where its tests
 // go (data-req-tests) and where the runs read are named (data-proofbook-runs). Matching is match.mjs's, as the CLI's is.
 
-import { countStates } from '../docs/match.mjs';
 import { captureViews, failuresFirst, pictureUrl } from './pictures.mjs';
-import { readStates } from './states.mjs';
+import { countsOf, readStates } from './states.mjs';
 
 // The prefix of the site's classes and attributes. The page names it, since a site may choose its own.
 const P = document.querySelector('meta[name="proofbook-prefix"]')?.content ?? 'proofbook';
@@ -35,11 +34,7 @@ function setState(span, state, title = '') {
 }
 
 function fillCounts(span, statuses) {
-  const c = countStates(statuses);
-  span.replaceChildren(...['pass', 'fail', 'not run', 'no check'].filter((s) => c[s]).map((s) => {
-    const part = el('span', { class: `${P}-count ${P}-state-${s.replace(' ', '-')}` }, `${c[s]} ${s}`);
-    return part;
-  }));
+  span.replaceChildren(...countsOf(statuses).map(([s, n]) => el('span', { class: `${P}-count ${P}-state-${s.replace(' ', '-')}` }, `${n} ${s}`)));
   if (!statuses.length) span.textContent = '—';
 }
 

@@ -2,7 +2,6 @@
 // and every word is put in as text, never as markup, since a page can hold anything. The size of a card is not decided
 // here: what does not fit is counted, and the card stays as it is.
 
-import { countStates } from '../../docs/match.mjs';
 import { SIGNS } from '../states.mjs';
 
 export function el(tag, attrs = {}, ...children) {
@@ -27,17 +26,11 @@ const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const daysSince = (day, now = new Date()) => Math.max(0, Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000));
 export const waitWords = (face) => (face.since ? `waits ${plural(daysSince(face.since), 'day')}` : 'waits for you');
 
-/** How many of each state, in the order the pages give them: [state, how many], the empty ones left out. */
-export function countsOf(states) {
-  const c = countStates(states.filter((s) => s.state !== 'unknown'));
-  c.unknown = states.filter((s) => s.state === 'unknown').length;
-  return ['pass', 'fail', 'not run', 'no check', 'unknown'].filter((s) => c[s]).map((s) => [s, c[s]]);
-}
 export const countWords = (counts) => counts.map(([s, n]) => `${n} ${s}`).join(', ');
 
 /** Where a state comes from: the run and its day. */
 const from = (r) => (r?.run ? `run ${r.run}${r.date ? `, ${String(r.date).slice(0, 10)}` : ''}` : null);
-export const checkWords = (c, unknown) => `${c.way === 'no check' ? '' : `${c.way}: `}${c.check} · ${unknown ? 'unknown, no results could be read' : c.result ? `${c.result.result}, ${from(c.result) ?? 'a run with no name'}` : 'no run has reached it'}`;
+export const checkWords = (c, unknown) => `${c.way === 'no check' ? '' : `${c.way}: `}${c.check} · ${unknown && !c.result ? 'unknown, its results could not be read' : c.result ? `${c.result.result}, ${from(c.result) ?? 'a run with no name'}` : 'no run has reached it'}`;
 const stateTitle = (s, unknown) => `${s.id ? `${s.id}: ` : ''}${s.state}${s.checks?.length ? `\n${s.checks.map((c) => checkWords(c, unknown)).join('\n')}` : ''}`;
 
 export const sign = (state, title = state, attrs = {}) => el('i', { class: `m ${state.replace(' ', '-')}`, title, role: 'img', 'aria-label': state, ...attrs }, SIGNS[state]);

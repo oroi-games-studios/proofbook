@@ -84,6 +84,13 @@ test('Site.Canvas.SameState: every requirement is in the state its page shows, b
   assert.equal(second['SL07X-R1'][0], 'pass');
   assert.equal(second['SL08X-R1'][0], 'fail');
   assert.match(second['SL08X-R1'][2], /run-2, 2026-03-02/);
+  // One of two runs that cannot be read leaves unknown what it may have said, on the pages as on the canvas.
+  publish(site.root, 'run-3', '2026-03-03T10:00:00Z', (name) => (/^Bell/.test(name) ? 'pass' : null), 'tests:bell');
+  fs.writeFileSync(path.join(site.root, '.results/run-3/run.json'), '{');
+  site.freshResults();
+  const third = await compare(['fail', 'no check', 'pass', 'unknown']);
+  assert.equal(third['BELL2-R2'][0], 'unknown');
+  assert.equal(third['SL07X-R1'][0], 'pass');
   fs.rmSync(latest(site.root));
   site.freshResults();
   await compare(['no check', 'unknown']);
