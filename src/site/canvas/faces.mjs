@@ -71,9 +71,9 @@ function sumParts(f, far) {
 }
 const sumRow = (f, far) => { const parts = sumParts(f, far); return parts.length ? el('p', { class: 'sum' }, ...parts) : null; };
 /** How many lines that is when a card this wide is far away, so that its title is given the rest. */
-export function sumRows(f, width) {
+export function sumRows(f, width, em = 37) {
   // In ems of the line, at the size it has with a large board in view. A sign and its number stay together.
-  const room = (width - 28) / 37;
+  const room = (width - 28) / em;
   const chip = (words) => 0.7 + words.length * 0.56;
   const far = (f.stack ? f.waiting === f.stack.n ? [chip(`${f.waiting} wait`) * 1.35] : [String(f.stack.n).length * 0.85] : [])
     .concat((f.counts ?? []).map(([, n]) => 1.6 + String(n).length * 0.62))

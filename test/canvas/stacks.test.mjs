@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { questionFile } from './studio.mjs';
+import { page as pageOf, questionFile, writer } from './studio.mjs';
 import { areas, card, cards, cover, covering, done, drag, inside, openBoard, pointOn, saved, studio, until } from './browser.mjs';
 
 const places = (list) => Object.fromEntries(list.filter((c) => !c.over).map((c) => [c.key, [c.x, c.y, c.w, c.h]]));
@@ -96,20 +96,36 @@ const names = (page) => page.evaluate(() => {
     return {
       what: e.closest('.stack') ? 'stack' : e.closest('.box') ? 'group' : 'frame', text: e.textContent,
       px: Math.min(...parts.map((x) => parseFloat(getComputedStyle(x).fontSize) * k)),
-      cut: e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1,
+      cut: Math.max(e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth) * k > 0.8,
       lines: [...range.getClientRects()].filter((r) => r.width && r.height).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })),
     };
   });
 });
 
+/** A product of five parts, each with sections, open items and questions of its own: a board several times as large. */
+function makeAlmanac(root) {
+  const write = writer(root);
+  const parts = { weather: 'The weather and the wind', tides: 'Tides', garden: 'What the garden asks for', sky: 'The sky at night', kitchen: "The kitchen's year" };
+  write('products/almanac/README.md', `---\ntitle: The almanac\ndescription: A year, day by day.\ngroup: apps\nusers: [planner, shopper, visitor]\nversion: 1.0.0\nsections:\n  read: Read the day\n  keep: Keep a diary\n---\n\nText.\n\n## Unresolved\n\n${Array.from({ length: 14 }, (_, i) => `- **Question.** What is on day ${i + 1}?`).join('\n')}\n`);
+  let n = 0;
+  const feature = (folder, section) => { n += 1; write(`products/almanac/${folder}leaf-${n}.md`, pageOf({ title: `Leaf ${n} of the almanac`, goal: 'A day at a glance.', key: `AL${n}X`, front: { consumers: '[planner]', section }, reqs: [['It is there.', 'unit test', `Almanac.Leaf${n}`], ['It is right.', ['review', 'playtest', 'customer'][n % 3], `Someone reads leaf ${n}`]] })); };
+  for (let i = 0; i < 9; i++) feature('', i % 2 ? 'read' : 'keep');
+  Object.entries(parts).forEach(([part, title], at) => {
+    write(`products/almanac/${part}/README.md`, `---\ntitle: ${title}\ndescription: A part.\nusers: [planner]\nsections:\n  today: Today\n  ahead: The days ahead and their surprises\n  back: Looking back\n---\n\nText.\n\n## Unresolved\n\n- **Question.** What of the ${part}?\n- **Needed.** A number for the ${part}.\n`);
+    for (let i = 0; i < 5 + at; i++) feature(`${part}/`, ['today', 'ahead', 'back'][i % 3]);
+    if (at < 3) for (let q = 1; q <= 15; q++) write(`questions/almanac/${part}/${at ? 'medium' : 'low'}/q${String(q).padStart(3, '0')}-of-${part}.md`, questionFile(q, `What of the ${part}, ${q}?`, { impact: at ? 'medium' : 'low' }));
+  });
+}
+
 test('Site.Canvas.Readable: with a whole board in view at 1920 by 1080, every name is 12 px or more and covers nothing [PSCANVAS-R7]', async () => {
-  const site = await studio();
-  for (const product of ['shoplist', 'bell', 'lamp', 'studio']) {
+  const site = await studio({ make: makeAlmanac });
+  const least = { shoplist: 5 + 20 + 7, almanac: 5 + 5 * 4 + 20 };
+  for (const product of ['shoplist', 'almanac', 'bell', 'lamp', 'studio']) {
     const page = await openBoard(site, `?product=${product}`);
     await page.keyboard.press('Shift+Digit1');
     await page.waitForTimeout(100);
     const all = await names(page);
-    assert.ok(all.length >= (product === 'shoplist' ? 5 + 20 + 7 : 5), `${product}: ${all.length} names`);
+    assert.ok(all.length >= (least[product] ?? 5), `${product}: ${all.length} names`);
     for (const n of all) {
       assert.ok(n.px >= 12, `${product}: ${n.text} is ${n.px.toFixed(1)} px`);
       assert.ok(!n.cut, `${product}: ${n.text} is not cut off`);

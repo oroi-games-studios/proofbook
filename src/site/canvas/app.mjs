@@ -6,7 +6,7 @@
 // nothing done here can change a page, and nothing a page does can move a card.
 
 import {
-  GAP, LINE, PAD, PX, around, linesOf, longestWord, middleIn, rectOf, settle, sizeOfKind, tidy,
+  GAP, LINE, PAD, PX, around, linesOf, longestWord, middleIn, mostInStack, rectOf, scaleOf, settle, sizeOfKind, stackSize, tidy,
 } from './arrange.mjs';
 import {
   Journal, addEdge, addNode, carried, copyOf, docOf, emptyDoc, moveBy, newId, nodeForCard, remove, resolver, setEdge, setNode, without,
@@ -239,9 +239,11 @@ function productScene() {
 
 function ownScene() {
   const items = journal.now.nodes.map(itemOf);
+  const want = stackSize(scaleOf(journal.now.nodes));
+  const least = sizeOfKind('stack');
   for (const f of items.filter((i) => i.kind === 'frame' && Array.isArray(i.node.stack))) {
     const cards = f.node.stack.map((ref) => resolve({ type: 'file', ref, file: ref })).filter((r) => r.card && !r.req).map((r) => r.card);
-    if (cards.length) items.push({ key: `stack:${f.key}`, kind: 'stack', stack: byWeight(cards), title: f.node.label ?? '', under: null, fixed: true, x: f.x + PAD, y: f.y + PAD, ...sizeOfKind('stack') });
+    if (cards.length) items.push({ key: `stack:${f.key}`, kind: 'stack', stack: byWeight(cards), title: f.node.label ?? '', under: null, fixed: true, x: f.x + PAD, y: f.y + PAD, w: Math.max(least.w, Math.min(want.w, f.w - 2 * PAD)), h: Math.max(least.h, Math.min(want.h, f.h - 2 * PAD)) });
   }
   return { frames: [], boxes: [], items };
 }
@@ -365,7 +367,10 @@ function draw() {
     } else {
       e.setAttribute('aria-label', wordsOf(f));
       e.style.setProperty('--word', `${Math.floor((item.w - 30) / longestWord(firstWords(f.short ?? f.title), 1))}px`);
-      e.style.setProperty('--lines', `var(--l${Math.round(item.h)}-${sumRows(f, item.w)})`);
+      const at = `--${item.kind === 'stack' ? 's' : 'l'}${Math.round(item.h)}-${sumRows(f, item.w, item.kind === 'stack' ? 12 * mostInStack(item) : undefined)}`;
+      e.style.setProperty('--lines', `var(${at})`);
+      e.style.setProperty('--title', `var(${at}-px)`);
+      if (item.kind === 'stack') e.style.setProperty('--most', mostInStack(item).toFixed(3));
       const sig = JSON.stringify([f, item.w, item.h], (k, v) => (typeof v === 'function' ? 1 : v));
       if (e.sig !== sig) { e.sig = sig; e.painted = null; }
       if (item.kind === 'note') drawNote(e, item);
@@ -421,16 +426,29 @@ function paint() {
   const { k } = view;
   const d = distanceOf(k);
   // Names and signs are drawn at one size on the screen, however far away, until a card has no more room for them.
-  const up = Math.min(3.9, Math.max(1, 1 / k));
-  if (paint.up !== up) {
+  // The name of a frame, a group or a stack goes on, since it is what a board is read by from there.
+  const name = Math.max(1, 1 / k);
+  const up = Math.min(3.9, name);
+  if (paint.up !== name) {
     world.style.setProperty('--up', up.toFixed(3));
-    paint.up = up;
+    world.style.setProperty('--name', name.toFixed(3));
+    paint.up = name;
     paint.heights = null;
   }
   const hs = heights();
   const key = [...hs].sort().join();
   if (paint.heights !== key) {
-    for (const h of hs) for (const rows of [0, 1, 2, 3]) world.style.setProperty(`--l${h}-${rows}`, Math.max(1, Math.floor((h - 28 - (rows ? rows * 12 * up * 1.35 + 6 : 0)) / (13 * up * 1.1))));
+    // A title is 13 px, or a little less where that gives it a line more. Its size and its lines are set together.
+    const set = (at, h, rows, by) => {
+      const room = (h - 28 - (rows ? rows * 12 * by * 1.35 + 6 : 0)) / (by * 1.1);
+      const lines = Math.max(1, Math.floor(room / 12));
+      world.style.setProperty(`--${at}${h}-${rows}`, lines);
+      world.style.setProperty(`--${at}${h}-${rows}-px`, `${Math.min(13, Math.max(12, Math.floor(room / lines * 10) / 10))}px`);
+    };
+    for (const h of hs) for (const rows of [0, 1, 2, 3]) {
+      set('l', h, rows, up);
+      set('s', h, rows, Math.min(name, Math.max(1, mostInStack({ h }))));
+    }
     paint.heights = key;
   }
   if (d !== distance) { distance = d; world.className = d; }

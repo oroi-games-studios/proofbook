@@ -65,12 +65,12 @@ header nav { white-space: nowrap; font-size: 13px; }
 .frame { border: 1.5px solid var(--rule); border-radius: 14px; background: color-mix(in srgb, var(--shade) 60%, transparent); }
 .box { border: 1.5px dashed var(--rule); border-radius: 12px; }
 .box.plain { border: 0; }
-.frame > b, .box > b { position: absolute; left: 0; bottom: 100%; width: 100%; line-height: 1.15; padding-bottom: calc(4px * min(var(--up), var(--most, 3))); overflow-wrap: anywhere; }
-.frame > b { font-size: calc(18px * min(var(--up), var(--most, 3))); }
-.box > b { font-size: calc(14px * min(var(--up), var(--most, 3))); color: var(--soft); }
+.frame > b, .box > b { position: absolute; left: 0; bottom: 100%; width: 100%; line-height: 1.15; padding-bottom: calc(4px * min(var(--name), var(--most, 3))); overflow-wrap: anywhere; }
+.frame > b { font-size: calc(18px * min(var(--name), var(--most, 3))); }
+.box > b { font-size: calc(14px * min(var(--name), var(--most, 3))); color: var(--soft); }
 .box.block { border-style: solid; background: color-mix(in srgb, var(--ground) 55%, transparent); }
 .box.block > b, .frame.own > b { color: var(--ink); }
-.box > b small { display: block; font-size: calc(12.5px * min(var(--up), var(--most, 3))); font-weight: 600; }
+.box > b small { display: block; font-size: calc(12.5px * min(var(--name), var(--most, 3))); font-weight: 600; }
 .frame > p { position: absolute; inset: 24px; margin: 0; color: var(--soft); font-size: calc(13px * var(--up)); }
 .frame.own { pointer-events: auto; cursor: pointer; background: color-mix(in srgb, var(--shade) 35%, transparent); }
 .frame.own.sel, .frame.own:focus-visible { border-color: var(--ink); box-shadow: 0 0 0 calc(2px * var(--up)) var(--ink); outline: none; }
@@ -111,8 +111,10 @@ header nav { white-space: nowrap; font-size: 13px; }
 
 /* Three distances. The box of a card never changes, so nothing moves as one comes closer. */
 /* Far away a long word of a title still fits on a line, if need be a little smaller. */
-.far .card h3 { font-size: max(calc(9.5px * var(--up)), min(calc(13px * var(--up)), var(--word, 99px))); line-height: 1.1; padding-bottom: .08em; -webkit-line-clamp: var(--lines, 4); }
+.far .card h3 { font-size: max(calc(9.5px * var(--up)), min(calc(var(--title, 13px) * var(--up)), var(--word, 99px))); line-height: 1.1; padding-bottom: .08em; -webkit-line-clamp: var(--lines, 4); }
 .far .card .sum { font-size: calc(12px * var(--up)); line-height: 1.35; }
+/* What a stack says stays readable from as far as the names do. */
+.far .card.stack { --up: min(var(--name), max(1, var(--most, 1))); }
 .far .card.stack .n { font-size: 1.35em; }
 .mid .card .kind { font-size: 15px; }
 .mid .card h3 { font-size: 21px; line-height: 1.15; -webkit-line-clamp: 2; margin: 2px 0 4px; }

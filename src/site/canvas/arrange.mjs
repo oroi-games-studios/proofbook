@@ -24,6 +24,18 @@ export function sizeOfKind(kind) {
   if (kind === 'stack') return { w: 320, h: 220 };
   return { w: 280, h: 200 };
 }
+/**
+ * How large a stack is on a board seen whole at `k`. It stands for many cards, so its name and its counts can be read
+ * from there as a group's name can, and on a large board it needs more room for them.
+ */
+export function stackSize(k) {
+  const least = sizeOfKind('stack');
+  return { w: Math.round(Math.max(least.w, 74 / k + 30)), h: Math.round(Math.max(least.h, STACK.fixed + STACK.lines / k)) };
+}
+/** The height of a stack: its edges, and two lines of its name over two of its counts. */
+const STACK = { fixed: 40, lines: 2 * 12.5 * 1.1 + 2 * 12 * 1.35 };
+/** The largest its words can be drawn, as a multiple of their size, and still stay in it. */
+export const mostInStack = ({ h }) => (h - STACK.fixed) / STACK.lines;
 
 export const hit = (a, b, by = 0) => a.x < b.x + b.w + by && b.x < a.x + a.w + by && a.y < b.y + b.h + by && b.y < a.y + a.h + by;
 export const middleIn = (a, box) => a.x + a.w / 2 >= box.x && a.x + a.w / 2 <= box.x + box.w && a.y + a.h / 2 >= box.y && a.y + a.h / 2 <= box.y + box.h;
@@ -86,11 +98,12 @@ const namesOf = (group) => [...(group.under ? [[group.under, PX.under]] : []), [
 
 /** A group's box for these cards, with the room its name needs above it. */
 function groupShape(group, k, cols = null) {
-  const cell = cellOf(group.sizes);
-  const c = cols ?? columnsFor(group.sizes.length, cell);
+  const sizes = group.stacked ? [stackSize(k)] : group.sizes;
+  const cell = cellOf(sizes);
+  const c = cols ?? columnsFor(sizes.length, cell);
   const names = group.plain ? [] : namesOf(group);
   const w = Math.max(span(c, cell.w), ...names.map(([text, px]) => widthFor(text, px / k, 2)));
-  return { w, h: span(Math.ceil(group.sizes.length / c), cell.h), band: names.length ? bandFor(names, w, k) : 0, cell, cols: c };
+  return { w, h: span(Math.ceil(sizes.length / c), cell.h), band: names.length ? bandFor(names, w, k) : 0, cell, cols: c };
 }
 /** The n-th place in a box. */
 const slot = (box, cell, cols, i) => ({ x: box.x + PAD + (i % cols) * (cell.w + GAP), y: box.y + PAD + Math.floor(i / cols) * (cell.h + GAP), ...cell });
@@ -249,7 +262,7 @@ export function settle(board, doc, help, { rows = 1 } = {}) {
     if (!help.isFixed(id)) put({ ...help.nodeFor(id), ...round(place), ...(isNew ? { new: true } : {}) });
   };
   const stackIn = (g, r) => {
-    const place = { x: Math.round(r.x), y: Math.round(r.y), ...sizeOfKind('stack') };
+    const place = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) };
     taken.push(place);
     stacks.push({ id: `${g.frame}/${g.id}`, title: g.title, short: g.short ?? g.title, under: g.under ?? null, cards: g.loose, ...place });
   };
@@ -257,7 +270,7 @@ export function settle(board, doc, help, { rows = 1 } = {}) {
   const missing = plan.filter((f) => !nodes.some((n) => n.id === site(f.id)));
   if (missing.length) {
     const laid = layBoard(missing.map((f) => ({
-      ...f, groups: f.groups.filter((g) => g.loose.length).map((g) => ({ ...g, sizes: g.stacked ? [sizeOfKind('stack')] : g.loose.map(help.sizeOf) })),
+      ...f, groups: f.groups.filter((g) => g.loose.length).map((g) => ({ ...g, sizes: g.loose.map(help.sizeOf) })),
     })), rows);
     // A frame the file does not hold goes to the right of the rest, so that it covers nothing.
     const rest = fresh ? null : around(nodes.filter(isSite).map(rectOf));
@@ -300,6 +313,18 @@ export function settle(board, doc, help, { rows = 1 } = {}) {
       if (!taken.some((t) => hit(t, r))) return r;
     }
   };
+  /** The place of a stack in a box it was laid in before: as large as it was, or as the box has room for. */
+  const stackPlace = (g) => {
+    const [w, h] = g.known?.stackSize ?? [];
+    const want = w > 0 && h > 0 ? { w, h } : stackSize(scaleOf(nodes));
+    const least = sizeOfKind('stack');
+    for (const box of boxesOf(g)) {
+      const fits = { w: Math.max(least.w, Math.min(want.w, box.width - 2 * PAD)), h: Math.max(least.h, Math.min(want.h, box.height - 2 * PAD)) };
+      const r = freeIn(box, fits) ?? freeIn(box, least);
+      if (r) return r;
+    }
+    return roomFor(g, want, 1);
+  };
   /** A free place for one more of a group's cards; the group's box is made larger, or it is given another. */
   const roomFor = (g, cell, waiting) => {
     for (const box of boxesOf(g)) { const r = freeIn(box, cell); if (r) return r; }
@@ -312,7 +337,7 @@ export function settle(board, doc, help, { rows = 1 } = {}) {
     }
     const k = scaleOf(nodes);
     for (const c of [blockOf(g), node(site(g.frame))].filter(Boolean)) {
-      const names = { ...g, plain: false, under: isBlock(c) ? null : g.under, sizes: Array(waiting).fill(cell) };
+      const names = { ...g, plain: false, stacked: false, under: isBlock(c) ? null : g.under, sizes: Array(waiting).fill(cell) };
       const most = Math.max(1, Math.floor((c.width - 4 * PAD + GAP) / (cell.w + GAP)));
       const shape = groupShape(names, k, Math.min(most, columnsFor(waiting, cell)));
       const w = Math.min(shape.w, Math.max(c.width - 2 * PAD, span(1, cell.w)));
@@ -338,7 +363,7 @@ export function settle(board, doc, help, { rows = 1 } = {}) {
   };
   for (const g of groups) {
     if (g.stacked) {
-      if (!stacks.some((s) => s.id === `${g.frame}/${g.id}`)) stackIn(g, roomFor(g, sizeOfKind('stack'), 1));
+      if (!stacks.some((s) => s.id === `${g.frame}/${g.id}`)) stackIn(g, stackPlace(g));
       continue;
     }
     const before = new Set(g.known?.stack ?? []);
@@ -348,15 +373,18 @@ export function settle(board, doc, help, { rows = 1 } = {}) {
     waiting.forEach((id, i) => spotFor(id, roomFor(g, cell, waiting.length - i), !g.left && !before.has(help.refOf(id))));
   }
 
-  // Which cards a stack held when it was last seen, so that a new one among them can be told from the rest.
+  // Which cards a stack held when it was last seen, so that a new one among them can be told from the rest, and how
+  // large it was, so that it stays so however the board grows.
   for (const g of groups) {
     const box = node(site(g.frame, g.id));
     if (!box) continue;
     const refs = g.stacked ? g.loose.filter((id) => !help.isFixed(id)).map(help.refOf) : [];
-    if (JSON.stringify(box.stack ?? []) === JSON.stringify(refs)) continue;
-    const { stack, new: marked = [], ...rest } = box;
+    const at = g.stacked && stacks.find((s) => s.id === `${g.frame}/${g.id}`);
+    const size = at ? [at.w, at.h] : [];
+    if (JSON.stringify([box.stack ?? [], box.stackSize ?? []]) === JSON.stringify([refs, size])) continue;
+    const { stack, stackSize: _, new: marked = [], ...rest } = box;
     const news = stack ? refs.filter((r) => !stack.includes(r) || marked.includes(r)) : [];
-    put(refs.length ? { ...rest, stack: refs, ...(news.length ? { new: news } : {}) } : rest);
+    put({ ...rest, ...(at ? { stackSize: size } : {}), ...(refs.length ? { stack: refs } : {}), ...(news.length ? { new: news } : {}) });
   }
 
   const inUse = [...spots.values(), ...stacks];
@@ -388,7 +416,7 @@ export function tidy(board, doc, frameId, help) {
   const k = scaleOf(doc.nodes);
   const sized = frame.groups.map((g) => {
     const stacked = frameId !== 'what' && g.cards.length > STACK_OVER;
-    return { ...g, plain: g.plain && frame.groups.length === 1, stacked, sizes: stacked ? [sizeOfKind('stack')] : g.cards.map(help.sizeOf) };
+    return { ...g, plain: g.plain && frame.groups.length === 1, stacked, sizes: g.cards.map(help.sizeOf) };
   });
   let laid = null;
   for (let h = 300; !laid; h *= 1.05) {

@@ -56,7 +56,7 @@ test('Site.Canvas.File: a board written by hand opens as one\'s own do, and noth
 const FIELDS = {
   file: ['id', 'type', 'x', 'y', 'width', 'height', 'file', 'ref', 'new'],
   text: ['id', 'type', 'x', 'y', 'width', 'height', 'text', 'changed'],
-  group: ['id', 'type', 'x', 'y', 'width', 'height', 'label', 'band', 'under', 'stack', 'new'],
+  group: ['id', 'type', 'x', 'y', 'width', 'height', 'label', 'band', 'under', 'stack', 'stackSize', 'new'],
 };
 
 test('Site.Canvas.File: a board is JSON Canvas, with places, notes, frames, arrows and references, and no words of a card [PSCANVAS-R22]', async () => {
