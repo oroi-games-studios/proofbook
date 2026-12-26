@@ -14,7 +14,7 @@ const ties = (page) => page.evaluate(() => {
   return [...document.querySelectorAll('g.words')].map((g) => { const [how, n] = g.querySelector('text').textContent.split(' · '); return `${id(g.dataset.from)} -${how}${n ? ` ${n}` : ''}-> ${id(g.dataset.to)}`; }).sort();
 });
 
-test('Site.Canvas.Ties: a chosen card has an arrow to all it is tied to, labelled with how, and none is drawn otherwise [PSCANVAS-R12]', async () => {
+test('Site.Canvas.Ties: a chosen card has an arrow to all it is tied to, labelled with how, and none is drawn otherwise [PSCANVAS-R12, PSCANVAS-R47]', async () => {
   const site = await studio();
   const page = await openBoard(site, '?product=shoplist');
   assert.deepEqual(await ties(page), []);
