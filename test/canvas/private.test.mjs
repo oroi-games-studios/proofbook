@@ -7,7 +7,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { canvasRoute, neverServed } from '../../src/site/canvas-route.mjs';
+import { canvasRoute } from '../../src/site/canvas-route.mjs';
+import { privateFiles } from '../../src/site/private-files.mjs';
 import { SECRETS, makeStudio, newFolder } from './studio.mjs';
 import { boardFile, cards, done, drag, files, openBoard, pointOn, press, studio } from './browser.mjs';
 
@@ -172,8 +173,41 @@ test('Site.Canvas.Private: a built site holds none of them, in any of its files 
   bare(root);
   const none = build(root);
   assert.deepEqual(timeless(data), timeless(fs.readFileSync(path.join(none, 'canvas/data.json'), 'utf8')), 'nor anything that says they are there');
-  // The dev server hands out files of the pages by their path: never these.
-  const denied = neverServed(root);
-  for (const dir of ['questions', 'proposals', 'research', 'boards']) assert.ok(denied.some((p) => p.endsWith(`/${dir}/**`)));
   for (const d of [root, with_, none]) fs.rmSync(d, { recursive: true, force: true });
+});
+
+test('Site.Canvas.Private: the dev server hands none of them out by its path, in whatever form it is asked [PSCANVAS-R40]', async () => {
+  const root = makeStudio(newFolder());
+  makeBoards(root);
+  fs.mkdirSync(path.join(root, 'mockups/research'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'mockups/research/drawn.html'), '<title>Drawn</title>');
+  fs.symlinkSync(path.join(root, 'research'), path.join(root, 'products/way-in'), 'junction');
+  const plugin = privateFiles(root);
+  let guard = null;
+  plugin.configureServer({ middlewares: { use(f) { guard = f; } } });
+  /** Whether the dev server goes on to look for what is asked. */
+  const passes = (url) => { let on = false; const res = { setHeader() {}, end() {} }; guard({ url, headers: {} }, res, () => { on = true; }); assert.ok(on || res.statusCode === 404); return on; };
+  const full = root.split(path.sep).join('/').replace(/^\//, '');
+  const q = 'questions/shoplist/high/q004-about-4.md';
+  assert.ok(fs.existsSync(path.join(root, q)));
+  const forms = [
+    ...['', '?import', '?raw', '?url', '?html-proxy', '?.css', '?lang.css&inline', '?import&t=1', '#x'].map((end) => `/${q}${end}`),
+    `/@fs/${full}/${q}?import`, `/@fs//${full}/${q}`, `/@id/${full}/${q}`, `/@id/__x00__/${full}/${q}`, `/${full}/${q}`, `/products/../${q}`, `/canvas/../${q}?import`, `//${q}`, `/./${q}`, `/products/%2e%2e/${q}`,
+    `/${q.replace('questions', '%71uestions')}`, `/${q.replace('questions', '%2571uestions')}`, `/${q.replaceAll('/', '%2F')}`, `/${q.replaceAll('/', '\\')}`,
+    `/_image?href=${encodeURIComponent(`/@fs/${full}/${q}`)}&f=webp`, `/_image?href=${encodeURIComponent(`http://localhost/${q}`)}`,
+    '/products/way-in/shoplist/on-its-own.md?import', '/research/shoplist/on-its-own.md', '/proposals/shoplist/x.md?import', '/boards/products/bell.canvas?import', '/boards', '/questions/',
+    ...(process.platform === 'win32' ? [`/${q.toUpperCase()}`, `/${q}::$DATA`, `/questions::$INDEX_ALLOCATION/${q.slice(10)}?import`, `/@fs//localhost/C$/${full.slice(3)}/${q}`] : []),
+  ];
+  for (const url of forms) assert.ok(!passes(url), `${url} is not handed out`);
+  // One that is not there is answered the same, so that nobody learns which are.
+  for (const url of ['/questions/nobody/q1.md', '/research/none.md?import']) assert.ok(!passes(url), `${url} tells nothing`);
+  // However a file is asked for, no plugin is given one of these to read.
+  for (const id of [path.join(root, q), `${full.replace(/^(?![a-z]:)/i, '/')}/${q}?import`, `/${q}`, path.join(root, 'products/way-in/shoplist/on-its-own.md'), path.join(root, 'boards/products/bell.canvas')]) assert.throws(() => plugin.load(id), /canvas alone/, id);
+  // And all else is served as ever: the pages, the canvas, and a mockup in a folder of the same name.
+  for (const url of ['/', '/products/shoplist/', '/products/shoplist/README.md?import', '/@vite/client', `/@fs/${full}/products/shoplist/README.md`, '/questions-asked/', '/canvas/', `/canvas/file.json?path=${q}`, '/research/drawn.html', '/%']) assert.ok(passes(url), `${url} is served`);
+  assert.equal(plugin.load(path.join(root, 'products/shoplist/README.md')), null);
+  const { deny } = plugin.config().server.fs;
+  for (const dir of ['questions', 'proposals', 'research', 'boards']) assert.ok(deny.some((p) => p.endsWith(`/${dir}/**`)));
+  assert.ok(deny.includes('.env'), 'and what Vite keeps back on its own is still kept back');
+  fs.rmSync(root, { recursive: true, force: true });
 });

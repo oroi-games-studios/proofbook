@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { loadRepo, readSiteConfig, settingsOf, tokensCss } from '../docs/lib.mjs';
 import { PRIVATE_DIRS, STUDIO, readCards } from '../docs/cards.mjs';
 import { firstDays, headOf, itemKey } from '../docs/history.mjs';
+import { privateFiles } from './private-files.mjs';
 import { BoardError, deleteBoard, listBoards, readBoard, renameBoard, writeBoard } from '../docs/boards.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -249,18 +250,12 @@ function bodyOf(req) {
 
 // ---------- the site ----------
 
-/** What Vite serves nobody by its own address: its usual list, and the folders only the canvas shows, to the owner. */
-export function neverServed(root) {
-  const plain = path.resolve(root).split(path.sep).join('/').replace(/[()[\]{}!*+@?|\\]/g, '?');
-  return ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', ...PRIVATE_DIRS.flatMap((d) => [`${plain}/${d}`, `${plain}/${d}/**`])];
-}
-
 /** The Astro integration: the canvas on the dev server, and in a built site for looking at. */
 export function canvasRoute(root) {
   return {
     name: 'proofbook-canvas',
     hooks: {
-      'astro:config:setup': ({ updateConfig }) => updateConfig({ vite: { server: { fs: { deny: neverServed(root) } } } }),
+      'astro:config:setup': ({ updateConfig }) => updateConfig({ vite: { plugins: [privateFiles(root)] } }),
       'astro:server:setup': ({ server }) => server.middlewares.use(canvasMiddleware(root)),
       'astro:build:done': ({ dir }) => {
         const to = path.join(fileURLToPath(dir), 'canvas');

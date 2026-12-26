@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +49,9 @@ async function onDevServer(cwd, use) {
   let ended = false;
   for (const out of [server.stdout, server.stderr]) out.on('data', (d) => { said += d; });
   const end = new Promise((r) => { server.on('exit', () => { ended = true; r(); }); });
-  const get = async (at) => (await fetch(`http://localhost:${port}${at}`)).text();
+  const get = (at, headers = {}) => new Promise((resolve, reject) => {
+    http.get({ host: 'localhost', port, path: at, headers }, (res) => { let text = ''; res.setEncoding('utf8'); res.on('data', (d) => { text += d; }); res.on('end', () => resolve(text)); }).on('error', reject);
+  });
   try {
     for (let i = 0; ; i++) {
       assert.ok(!ended && i < 120, `the dev server is not up: ${said}`);
@@ -146,7 +149,12 @@ try {
     assert.match(fs.readFileSync(path.join(site, 'dist/products/shoplist/the-list/index.html'), 'utf8'), /href="\/canvas\/\?product=shoplist&(?:amp;|#x26;|#38;)?card=SHLIST"/, 'a page links to its card');
     await onDevServer(site, async (get) => {
       assert.match(await get('/canvas/data.json'), /zebrafish/);
-      for (const at of ['', '?raw', '?url', '?import&raw']) assert.doesNotMatch(await get(`/@fs/${question.split(path.sep).join('/')}${at}`), /zebrafish/, `the dev server hands out no question by its path${at}`);
+      const by = question.split(path.sep).join('/');
+      for (const at of ['/questions/shoplist/high/q001-a-word.md', `/@fs/${by}`]) {
+        for (const end of ['', '?raw', '?url', '?import', '?import&raw', '?html-proxy', '?.css', '?lang.css']) assert.doesNotMatch(await get(at + end), /zebrafish/, `the dev server hands out no question: ${at}${end}`);
+        for (const as of ['script', 'style', 'image', 'document']) assert.doesNotMatch(await get(at, { 'Sec-Fetch-Dest': as }), /zebrafish/, `nor to one who asks for it as a ${as}`);
+      }
+      assert.match(await get('/products/shoplist/the-list/'), /SHLIST-R1/, 'and serves the pages as ever');
     });
     for (const f of ['canvas/index.html', 'canvas/data.json', 'index.html', 'products/shoplist/the-list/index.html', 'requirements.json', 'results/latest.json']) assert.ok(fs.existsSync(path.join(site, 'dist', f)), `the site has ${f}`);
     console.log('ok   shoplist: the pages build as a site, with their results');
