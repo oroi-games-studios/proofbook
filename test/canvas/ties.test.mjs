@@ -42,6 +42,7 @@ test('Site.Canvas.Ties: a chosen card has an arrow to all it is tied to, labelle
   // The words of every arrow that crosses the view can be read there, however near one is.
   await press(page, 'SL03X');
   await page.keyboard.press('Shift+Digit2');
+  await settle(page);
   const words = async () => page.evaluate(() => {
     const v = document.getElementById('view').getBoundingClientRect();
     const within = (x, y) => x > v.x + 30 && x < v.right - 30 && y > v.y + 30 && y < v.bottom - 30;
@@ -54,8 +55,13 @@ test('Site.Canvas.Ties: a chosen card has an arrow to all it is tied to, labelle
       return crosses ? [{ how: g.dataset.how, seen: r.x + r.width / 2 > v.x && r.x + r.width / 2 < v.right && r.bottom > v.y && r.y < v.bottom }] : [];
     });
   });
+  const covering = () => page.evaluate(() => {
+    const all = [...document.querySelectorAll('g.tie text')].map((t) => ({ words: t.textContent, r: t.getBoundingClientRect() }));
+    return all.flatMap((a, i) => all.slice(i + 1).filter((b) => a.r.x < b.r.right && b.r.x < a.r.right && a.r.y + 3 < b.r.bottom && b.r.y + 3 < a.r.bottom).map((b) => `${a.words} and ${b.words}`));
+  });
   for (let i = 0; i < 4; i++) {
     const now = await words();
+    if (i === 0) assert.deepEqual(await covering(), [], 'no words lie over others, where there is room');
     assert.ok(now.length && now.every((w) => w.seen), JSON.stringify(now));
     await page.keyboard.press('+');
     await settle(page);

@@ -622,7 +622,7 @@ function arrow(a, b, label, sides = [], ends = ['none', 'arrow']) {
   const d = `M${x1},${y1}C${x1 + dx1 * far},${y1 + dy1 * far} ${x2 + dx2 * far},${y2 + dy2 * far} ${x2},${y2}`;
   const on = (t) => [[x1, dx1, x2, dx2], [y1, dy1, y2, dy2]].map(([p, dp, q, dq]) => (1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * (p + dp * far) + 3 * (1 - t) * t * t * (q + dq * far) + t ** 3 * q);
   const words = label ? s('text', { 'text-anchor': 'middle', dy: '-0.35em' }, label) : null;
-  if (words) words.along = Array.from({ length: 41 }, (_, i) => on(i / 40));
+  if (words) words.along = Array.from({ length: 161 }, (_, i) => on(i / 160));
   return [
     s('path', { class: 'line', d, 'marker-end': ends[1] === 'none' ? null : 'url(#head)', 'marker-start': ends[0] === 'arrow' ? 'url(#tail)' : null }),
     ...(words ? [words] : []),
@@ -630,12 +630,22 @@ function arrow(a, b, label, sides = [], ends = ['none', 'arrow']) {
   ];
 }
 
-/** Puts the words of every arrow in the middle of what is seen of it, so that they can be read from close by too. */
+/**
+ * Puts the words of every arrow in the middle of what is seen of it, so that they can be read from close by too, or as
+ * near to there as they lie over no other arrow's words.
+ */
 function placeWords() {
   const seen = seenRect(-24 / view.k);
+  const up = Math.min(3.9, Math.max(1, 1 / view.k));
+  const put = [];
   for (const words of svg.querySelectorAll('text')) {
+    const [w, h] = [(words.textContent.length * 8 + 8) * up, 20 * up];
     const inView = words.along.filter(([x, y]) => x > seen.x && x < seen.x + seen.w && y > seen.y && y < seen.y + seen.h);
-    const [x, y] = (inView.length ? inView : words.along)[Math.floor((inView.length || words.along.length) / 2)];
+    const spots = inView.length ? inView : words.along;
+    const middle = Math.floor(spots.length / 2);
+    const nearest = spots.map((spot, i) => [spot, Math.abs(i - middle)]).sort((a, b) => a[1] - b[1]).map(([spot]) => spot);
+    const [x, y] = nearest.find(([x1, y1]) => !put.some((p) => Math.abs(p.x - x1) < (p.w + w) / 2 && Math.abs(p.y - y1) < h)) ?? nearest[0];
+    put.push({ x, y, w });
     words.setAttribute('x', x);
     words.setAttribute('y', y);
   }
