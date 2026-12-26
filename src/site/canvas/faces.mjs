@@ -134,5 +134,14 @@ export function measure(card) {
     while (side > 6 && Math.ceil(n / Math.max(1, Math.floor((w + 4) / (side + 4)))) * (side + 4) - 4 > h) side -= 1;
     return () => marks.style.setProperty('--side', `${side}px`);
   }
+  // Where the words of a card leave no room for what stands under them, they are cut by whole lines.
+  const goal = card.querySelector('.goal');
+  const last = card.lastElementChild;
+  if (goal && last !== goal) {
+    const over = last.offsetTop + last.offsetHeight - (card.clientHeight - parseFloat(getComputedStyle(card).paddingBottom));
+    const line = parseFloat(getComputedStyle(goal).lineHeight);
+    const lines = Math.floor((goal.clientHeight - over + 1) / line);
+    if (over > 1) return () => { goal.hidden = lines < 1; goal.style.webkitLineClamp = lines; };
+  }
   return null;
 }

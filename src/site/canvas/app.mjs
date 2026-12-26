@@ -311,7 +311,7 @@ function drawFrames() {
     const e = el('div', { class: 'frame', 'data-frame': f.id }, el('b', {}, f.title));
     px(e, f);
     e.style.setProperty('--most', most(f, nameLines(f.title, PX.frame, f.w)));
-    if (f.empty) e.append(el('p', {}, f.id === 'own' ? 'No boards yet. New board makes one.' : 'Nothing here.'));
+    if (f.empty && !scene.items.some((i) => middleIn(i, f))) e.append(el('p', {}, f.id === 'own' ? 'No boards yet. New board makes one.' : 'Nothing here.'));
     parts.push(e);
   }
   for (const b of [...scene.boxes].sort((x, y) => Number(Boolean(y.block)) - Number(Boolean(x.block)))) {

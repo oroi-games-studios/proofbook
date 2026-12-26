@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { FIRST_RUN, publish } from './studio.mjs';
+import { FIRST_RUN, publish, questionFile } from './studio.mjs';
 import { done, find, near, openBoard, settle, studio, until } from './browser.mjs';
 
 const latest = (root) => path.join(root, '.results', 'latest.json');
@@ -155,6 +155,23 @@ test('Site.Canvas.Distances: a card shows more the closer it is, the failing fir
   await page.keyboard.press('Minus'); await page.keyboard.press('Minus'); await page.keyboard.press('Minus');
   await settle(page);
   assert.equal((await face(page, 'SL30X')).marks.length, 13);
+  await done(page);
+});
+
+test('Site.Canvas.Distances: words that do not fit are cut by whole lines, and nothing under them is lost [PSCANVAS-R6]', async () => {
+  const site = await studio({ make: (root) => fs.writeFileSync(path.join(root, 'questions/shoplist/high/q203-with-a-name-that-is-longer-than-one-line-of-a-card.md'),
+    questionFile(203, 'Is a question whose name takes all three of the lines it may have, and then some more, still read to the end of its card?', { impact: 'high' }).replace('Choose the first', `${'Keep the list, and say why. '.repeat(12)}Choose the first`)) });
+  const page = await openBoard(site, '?product=shoplist&card=shoplist/Q203');
+  await settle(page);
+  const at = await page.evaluate(() => {
+    const e = document.querySelector('.card.sel');
+    const goal = e.querySelector('.goal');
+    const room = e.getBoundingClientRect().bottom - parseFloat(getComputedStyle(e).paddingBottom);
+    return { path: e.querySelector('.path').textContent, over: Math.max(...[...e.children].map((c) => c.getBoundingClientRect().bottom)) - room, lines: goal.clientHeight / parseFloat(getComputedStyle(goal).lineHeight) };
+  });
+  assert.match(at.path, /q203-with-a-name/);
+  assert.ok(at.over <= 2, `the card's foot is passed by ${at.over} px`);
+  assert.ok(at.lines >= 1 && Math.abs(at.lines - Math.round(at.lines)) < 0.05, `${at.lines} lines are shown`);
   await done(page);
 });
 
