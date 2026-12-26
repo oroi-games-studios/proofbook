@@ -89,7 +89,7 @@ test('Site.Canvas.Complete: the studio\'s board has a card for every product, in
   const { frames } = await areas(page);
   const all = await cards(page);
   const at = (c) => Object.values(frames).find((f) => inside(c, f)).title;
-  assert.deepEqual(all.map((c) => [at(c), c.key]).sort(), [['Apps', 'product:shoplist'], ['The studio', 'product:studio'], ['Tools for the home', 'product:bell'], ['Tools for the home', 'product:lamp']]);
+  assert.deepEqual(all.map((c) => [at(c), c.key]).sort(), [['Apps', 'product:shoplist'], ['Everything else', 'product:studio'], ['Tools for the home', 'product:bell'], ['Tools for the home', 'product:lamp']]);
 
   // The counts on a product's card are those of its pages, its strategy among them, and of what waits.
   const states = await statesNow(site.root);

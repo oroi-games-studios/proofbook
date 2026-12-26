@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FEATURES, SECRETS } from './studio.mjs';
-import { card, cards, done, near, openBoard, press, studio } from './browser.mjs';
+import { card, cards, done, near, openBoard, press, settle, studio } from './browser.mjs';
 
 const all = Array.from({ length: FEATURES }, (_, i) => i + 1);
 const key = (i) => `SL${String(i).padStart(2, '0')}X`;
@@ -39,6 +39,30 @@ test('Site.Canvas.Ties: a chosen card has an arrow to all it is tied to, labelle
     await page.keyboard.press('Escape');
     assert.deepEqual(await ties(page), [], 'with none chosen no tie is drawn');
   }
+  // The words of every arrow that crosses the view can be read there, however near one is.
+  await press(page, 'SL03X');
+  await page.keyboard.press('Shift+Digit2');
+  const words = async () => page.evaluate(() => {
+    const v = document.getElementById('view').getBoundingClientRect();
+    const within = (x, y) => x > v.x + 30 && x < v.right - 30 && y > v.y + 30 && y < v.bottom - 30;
+    return [...document.querySelectorAll('g.tie')].flatMap((g) => {
+      const line = g.querySelector('.line');
+      const m = line.getScreenCTM();
+      const long = line.getTotalLength();
+      const crosses = Array.from({ length: 60 }, (_, i) => line.getPointAtLength((long * i) / 59).matrixTransform(m)).some((p) => within(p.x, p.y));
+      const r = g.querySelector('text').getBoundingClientRect();
+      return crosses ? [{ how: g.dataset.how, seen: r.x + r.width / 2 > v.x && r.x + r.width / 2 < v.right && r.bottom > v.y && r.y < v.bottom }] : [];
+    });
+  });
+  for (let i = 0; i < 4; i++) {
+    const now = await words();
+    assert.ok(now.length && now.every((w) => w.seen), JSON.stringify(now));
+    await page.keyboard.press('+');
+    await settle(page);
+  }
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Digit1');
+  await settle(page);
   // An arrow ends at the two cards it ties.
   await press(page, 'SL03X');
   const ends = await page.evaluate(() => {

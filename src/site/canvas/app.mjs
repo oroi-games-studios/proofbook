@@ -185,7 +185,7 @@ function studioScene() {
   const frame = (id, title, cards) => ({ id, title, stacks: false, groups: [{ id: 'all', title, plain: true, cards }] });
   const board = { frames: [
     ...groups.map(({ g, of }) => frame(`group-${g.id}`, g.title || data.many, of.map((b) => `product:${b.id}`))),
-    frame('studio', 'The studio', [`product:${data.studio}`]),
+    frame('studio', 'Everything else', [`product:${data.studio}`]),
     ...(data.local ? [frame('own', 'Your boards', [...own.keys()])] : []),
   ] };
   const laid = settle(board, emptyDoc(), { placed: new Map(), refOf: (id) => id, sizeOf: (id) => sizeOfKind(id.startsWith('product:') ? 'product' : 'board'), isFixed: () => true, nodeFor: null, isGone: () => false }, FRAMES);
@@ -477,6 +477,7 @@ function paint() {
   // Every card is measured before any is changed, so the browser lays the page out once.
   if (d !== 'far') for (const done of todo.map(measure)) done?.();
   drawMini();
+  placeWords();
   const any = !scene.all.length || scene.all.some((i) => i.x < seen.x + seen.w - 300 / k && i.x + i.w > seen.x + 300 / k && i.y < seen.y + seen.h - 300 / k && i.y + i.h > seen.y + 300 / k);
   $('away').hidden = any;
 }
@@ -619,12 +620,25 @@ function arrow(a, b, label, sides = [], ends = ['none', 'arrow']) {
   const [x2, y2, dx2, dy2] = (SIDES[sides[1]] ?? SIDES[fb])(b);
   const far = Math.max(40, Math.hypot(x2 - x1, y2 - y1) * 0.4);
   const d = `M${x1},${y1}C${x1 + dx1 * far},${y1 + dy1 * far} ${x2 + dx2 * far},${y2 + dy2 * far} ${x2},${y2}`;
-  const mid = (p, dp, q, dq) => (p + 3 * (p + dp * far) + 3 * (q + dq * far) + q) / 8;
+  const on = (t) => [[x1, dx1, x2, dx2], [y1, dy1, y2, dy2]].map(([p, dp, q, dq]) => (1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * (p + dp * far) + 3 * (1 - t) * t * t * (q + dq * far) + t ** 3 * q);
+  const words = label ? s('text', { 'text-anchor': 'middle', dy: '-0.35em' }, label) : null;
+  if (words) words.along = Array.from({ length: 41 }, (_, i) => on(i / 40));
   return [
     s('path', { class: 'line', d, 'marker-end': ends[1] === 'none' ? null : 'url(#head)', 'marker-start': ends[0] === 'arrow' ? 'url(#tail)' : null }),
-    ...(label ? [s('text', { x: mid(x1, dx1, x2, dx2), y: mid(y1, dy1, y2, dy2), 'text-anchor': 'middle', dy: '-0.35em' }, label)] : []),
+    ...(words ? [words] : []),
     d,
   ];
+}
+
+/** Puts the words of every arrow in the middle of what is seen of it, so that they can be read from close by too. */
+function placeWords() {
+  const seen = seenRect(-24 / view.k);
+  for (const words of svg.querySelectorAll('text')) {
+    const inView = words.along.filter(([x, y]) => x > seen.x && x < seen.x + seen.w && y > seen.y && y < seen.y + seen.h);
+    const [x, y] = (inView.length ? inView : words.along)[Math.floor((inView.length || words.along.length) / 2)];
+    words.setAttribute('x', x);
+    words.setAttribute('y', y);
+  }
 }
 
 /** Shows what is chosen: its ties, its place among the rest, and what can be done with it. */
@@ -658,6 +672,7 @@ function mark() {
   }
   const had = document.activeElement?.closest?.('.hand')?.dataset.edge;
   svg.replaceChildren(...parts);
+  placeWords();
   if (had) svg.querySelector(`[data-edge="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
   tools();
 }
@@ -1429,6 +1444,7 @@ mini.addEventListener('pointermove', (e) => { if (e.buttons) miniTo(e); });
 
 addEventListener('keydown', (e) => {
   tabbing = e.key === 'Tab';
+  pressed = null; // two presses with a key between them are not one press made twice
   const ctrl = e.ctrlKey || e.metaKey;
   const t = e.target;
   if (document.querySelector('dialog[open]')) return;

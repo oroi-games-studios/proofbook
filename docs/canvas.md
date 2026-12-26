@@ -37,7 +37,7 @@ a page.
 | ? | Unknown: the results cannot be read |
 
 Yellow means that something waits for your answer. The first line counts what fails and what waits. Press a count to go
-to each in turn.
+to each in turn. When some of the results cannot be read, the count says *At least*, and when none can, *unknown*.
 
 ## Moving about
 
@@ -54,7 +54,8 @@ to each in turn.
 | Undo, redo | Ctrl and Z; Ctrl, Shift and Z |
 
 A card keeps its place when its page changes, takes another name, or gets new neighbours. A new page takes a free place
-and is marked *new* until you choose it. *Tidy* lays one frame out afresh.
+and is marked *new* until you choose it. *Tidy* lays one frame out afresh. It changes only where the cards lie: every
+note and arrow stays, and a card with an arrow to it stays out of the stack.
 
 ## What is on the way
 
@@ -106,7 +107,7 @@ looked for first, so a page that has moved is still found:
 | A picture or a run | Its id, `SHLIST-P1` |
 | A page's checks of another way | The key and the way, `SHLIST/unit test` |
 | A question | The product and the number, `shoplist/Q12` |
-| Anything else | None |
+| Anything else, such as a whole product by its `README.md` | None |
 
 Write the day in `changed` on a note, since a note shows its age. What the canvas does not know is kept as it is.
 
@@ -114,7 +115,8 @@ Sizes that show all a card has to say: 320 by 280 for a page, 280 by 240 for a p
 the rest.
 
 If a file changes while you have the board open, the canvas shows what it holds. If you had a change that was not saved
-yet, it writes over nothing and asks which to keep.
+yet, it writes over nothing and asks which to keep. A file that cannot be read is left as it is, and its board cannot be
+changed until the file is mended.
 
 ## Who sees what
 
@@ -128,3 +130,6 @@ The questions, proposals, research notes and boards are private: they hold price
 sign-in to check. So away from your computer the canvas shows nothing of them, their number included.
 
 A board is saved only into `boards/`, and only from the site's own page.
+
+One way in looks just like your own computer: a port you forward yourself, as with `ssh -L` or `ssh -R`. Whoever opens
+the site through it sees everything and can change the boards. Forward the port to nobody but yourself.

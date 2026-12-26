@@ -155,4 +155,11 @@ test('Site.Canvas.NeedsHim: a lens fades the cards it is not about and moves non
   assert.deepEqual(await where(), before);
   assert.deepEqual(await view(page), was);
   await done(page);
+  // They are there in a narrow window too, with nothing over them.
+  const narrow = await openBoard(site, '?product=shoplist', { width: 820, height: 900 });
+  for (const words of ['Proof', 'Waiting on me', 'Everything']) {
+    await narrow.click(`.seg >> text=${words}`, { timeout: 2000 });
+    assert.equal(await narrow.getAttribute(`.seg >> text=${words}`, 'aria-pressed'), 'true');
+  }
+  await done(narrow);
 });

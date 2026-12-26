@@ -181,4 +181,4 @@ dialog .found { position: static; width: 100%; border: 0; padding: 0; max-height
 dialog .problem { font-weight: 650; }
 
 @media (max-width: 1200px) { header h1 { font-size: 14px; } #key { display: none; } }
-@media (max-width: 1000px) { header { gap: 6px; padding: 0 8px; } .seg { display: none; } .finder { margin-left: auto; } .finder input { width: 120px; } }
+@media (max-width: 1000px) { header { gap: 6px; padding: 0 8px; } .seg { position: absolute; right: 14px; top: 68px; background: var(--ground); } .finder { margin-left: auto; } .finder input { width: 120px; } }

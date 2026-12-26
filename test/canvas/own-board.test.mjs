@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { listBoards, nameProblem, renameBoard, writeBoard } from '../../src/docs/boards.mjs';
+import { deleteBoard, listBoards, nameProblem, readBoard, renameBoard, writeBoard } from '../../src/docs/boards.mjs';
 import { newFolder } from './studio.mjs';
 import { areas, boardFile, card, cards, covering, done, drag, inside, openBoard, pointOn, press, readBoardFile, saved, studio, until } from './browser.mjs';
 
@@ -223,6 +223,13 @@ test('Site.Canvas.OwnBoard: no board takes the place of another whose name diffe
     assert.throws(() => renameBoard(root, 'plan', 'Plan', []), /already/);
     assert.deepEqual([has('plan'), has('Plan')], [3, 2]);
   }
+  // One is deleted only as it was when the owner was asked: what somebody wrote since is not taken with it.
+  const asked = readBoard(root, 'Plan', []).version;
+  make('Plan', 9);
+  assert.throws(() => deleteBoard(root, 'Plan', asked, []), { status: 409 });
+  assert.equal(has('Plan'), 9);
+  deleteBoard(root, 'Plan', readBoard(root, 'Plan', []).version, []);
+  assert.ok(!fs.readdirSync(path.join(root, 'boards')).includes('Plan.canvas'));
   for (const name of ['COM¹', 'lpt²', 'CONIN$', 'conout$']) assert.ok(nameProblem(name), `${name} is no name for a file`);
   fs.rmSync(root, { recursive: true });
 });

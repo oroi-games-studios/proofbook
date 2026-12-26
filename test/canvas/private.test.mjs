@@ -151,9 +151,21 @@ test('Site.Canvas.Private: a reader away from the computer is sent no word and n
   const now = async () => (await ask(site, '/canvas/now.json?board=products/bell', stranger)).text;
   const was = await now();
   fs.writeFileSync(path.join(site.root, 'questions/shoplist/high/q300-new.md'), '# Q300. One more?\n\n## Answer\n');
-  makeBoards(site.root);
+  const board = path.join(site.root, 'boards/products/bell.canvas');
+  assert.ok(fs.existsSync(board));
+  fs.appendFileSync(board, '\n');
   await new Promise((r) => { setTimeout(r, 900); });
   assert.equal(await now(), was);
+  assert.deepEqual(Object.keys(JSON.parse(was)), ['version'], 'nor that there is a board to ask about');
+});
+
+test('Site.Canvas.Private: the canvas gives its own reader the files its cards stand for, and no other file [PSCANVAS-R40]', async () => {
+  const site = await studio({ make: makeBoards });
+  const read = (p) => ask(site, `/canvas/file.json?path=${encodeURIComponent(p)}`);
+  assert.match(JSON.parse((await read('questions/shoplist/high/q004-about-4.md')).text).text, /^# /);
+  fs.writeFileSync(path.join(site.root, '.env'), 'KEY=secret');
+  fs.writeFileSync(path.join(site.root, 'questions/shoplist/keys.txt'), 'secret');
+  for (const p of ['.env', 'site.config.json', 'products/shoplist/README.md', 'boards/products/bell.canvas', 'questions/shoplist/keys.txt', 'questions/../.env', path.join(site.root, '.env'), '', 'questions']) assert.equal((await read(p)).status, 404, `${p} is not given`);
 });
 
 test('Site.Canvas.Private: a built site holds none of them, in any of its files [PSCANVAS-R40]', async () => {

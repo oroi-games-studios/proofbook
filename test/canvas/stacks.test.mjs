@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { page as pageOf, questionFile, writer } from './studio.mjs';
-import { areas, card, cards, cover, covering, done, drag, inside, openBoard, pointOn, saved, studio, until } from './browser.mjs';
+import { areas, card, cards, cover, covering, done, drag, inside, openBoard, pointOn, saved, settle, studio, until } from './browser.mjs';
 
 const places = (list) => Object.fromEntries(list.filter((c) => !c.over).map((c) => [c.key, [c.x, c.y, c.w, c.h]]));
 const stacks = async (page) => Object.fromEntries((await cards(page)).filter((c) => c.kind === 'stack').map((c) => [c.key.replace('stack:', ''), c.text]));
@@ -138,4 +138,20 @@ test('Site.Canvas.Readable: with a whole board in view at 1920 by 1080, every na
     assert.deepEqual(under, [], `${product}: no name lies over a card`);
     await done(page);
   }
+});
+
+test('Site.Canvas.Readable: the studio\'s board can be read as well, with a dozen products in one group [PSCANVAS-R7]', async () => {
+  const site = await studio({
+    make(root) {
+      const write = writer(root);
+      for (let i = 1; i <= 12; i++) write(`products/tool-${i}/README.md`, `---\ntitle: Tool number ${i}\ndescription: It does thing ${i}.\ngroup: tools\nversion: 1.0.0\n---\n\nText.\n`);
+    },
+  });
+  const page = await openBoard(site);
+  await page.keyboard.press('Shift+Digit1');
+  await settle(page);
+  const titles = await page.evaluate(() => [...document.querySelectorAll('.card[data-kind=product]')].map((e) => { const t = e.querySelector('h3'); const r = t.getBoundingClientRect(); return { text: t.textContent, px: parseFloat(getComputedStyle(t).fontSize) * (e.getBoundingClientRect().width / e.offsetWidth), x: r.x, y: r.y, w: r.width, h: r.height }; }));
+  assert.equal(titles.length, 16);
+  for (const t of titles) assert.ok(t.px >= 12 && t.x >= 0 && t.y >= 56 && t.x + t.w <= 1920 && t.y + t.h <= 1080, JSON.stringify(t));
+  await done(page);
 });
