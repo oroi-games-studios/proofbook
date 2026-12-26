@@ -55,8 +55,10 @@ test('Site.Canvas.NeedsHim: what fails and what waits is counted once each, and 
 });
 
 test('Site.Canvas.NeedsHim: with results that cannot be read, no count of failures is given [PSCANVAS-R37]', async () => {
-  const site = await studio({ make: (root) => fs.rmSync(latest(root)) });
-  for (const query of ['', '?product=shoplist', '?product=bell']) {
+  const site = await studio();
+  // The file that says which runs are the latest is gone, or says nothing.
+  for (const [query, holds] of [['', null], ['?product=shoplist', null], ['?product=bell', null], ['?product=shoplist', 'null'], ['?product=shoplist', '[]'], ['?product=shoplist', '{}'], ['?product=shoplist', '{ "suites": null }'], ['?product=bell', '{ "sui']]) {
+    if (holds === null) fs.rmSync(latest(site.root), { force: true }); else fs.writeFileSync(latest(site.root), holds);
     const page = await openBoard(site, query);
     assert.equal(await failing(page), 'Failing: unknown');
     assert.match(await page.textContent('#runs'), /No results could be read/);

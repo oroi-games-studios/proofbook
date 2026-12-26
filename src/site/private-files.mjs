@@ -5,9 +5,13 @@
 // Vite's own list of files it does not serve is not enough: a request that asks for a file as a script or a style is
 // answered by the plugin that reads such files, and that one looks at no list. So a request is refused by which file
 // it leads to, in whatever form it is written, and no plugin is given such a file to read.
+//
+// The same holds for a copy of the pages, such as another branch checked out in a folder inside this one or beside it,
+// for the folders whose names start with a dot, and for a page that is not one of this site's at all.
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PRIVATE_DIRS } from '../docs/cards.mjs';
 import { readSiteConfig, settingsOf } from '../docs/lib.mjs';
 
@@ -37,16 +41,36 @@ function isIn(dir, file) {
   return to !== '..' && !to.startsWith(`..${path.sep}`) && !path.isAbsolute(to);
 }
 
-/** Says of a file's path whether it leads into one of these folders. It answers the same for one that is not there. */
+const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const isFile = (file) => { try { return fs.statSync(file).isFile(); } catch { return false; } };
+const isPackage = (file) => file.split(/[\\/]/).includes('node_modules') || isIn(HERE, file);
+
+/** Whether a file is in one of these folders of any copy of the pages: beside the settings that make it one. */
+function isInCopy(file) {
+  for (let at = path.dirname(file); path.dirname(at) !== at; at = path.dirname(at)) {
+    if (PRIVATE_DIRS.includes(path.basename(at).toLowerCase()) && isFile(path.join(path.dirname(at), 'site.config.json'))) return true;
+  }
+  return false;
+}
+/** Whether a file is in a folder of the site's that starts with a dot, but for the one its own tools write for it. */
+const isHidden = (base, file) => isIn(base, file) && path.relative(base, file).split(path.sep).some((d) => d.startsWith('.') && !['.astro', '.well-known'].includes(d)) && isFile(file);
+/** Whether a file is a page that belongs to no part of the site. */
+const isForeign = (base, file) => /\.(md|mdx|markdown|canvas)$/i.test(file) && !isIn(base, file) && isFile(file);
+
+/** Says of a file's path whether it is one nobody is handed. It answers the same for one that is not there. */
 export function privateFile(root) {
   const base = path.resolve(root);
-  const dirs = privateDirs(root).flatMap((d) => [path.join(base, d), path.join(realPath(base), d)]);
+  const bases = [base, realPath(base)];
+  const dirs = privateDirs(root).flatMap((d) => bases.map((b) => path.join(b, d)));
+  const published = settingsOf(readSiteConfig(root)).SITE_ROOTS.flatMap((d) => bases.map((b) => path.join(b, d)));
   return (file) => {
     const full = path.resolve(base, file);
     // A share of this computer is another way to its own folders, which nothing here goes by.
     if (process.platform === 'win32' && /^[\\/]{2}/.test(full) && !/^[\\/]{2}/.test(base)) return true;
     const real = realPath(full);
-    return dirs.some((d) => isIn(d, full) || isIn(d, real) || isIn(realPath(d), real));
+    if (dirs.some((d) => isIn(d, full) || isIn(d, real) || isIn(realPath(d), real))) return true;
+    if (published.some((d) => isIn(d, real)) || isPackage(real)) return false;
+    return isInCopy(real) || bases.some((b) => isHidden(b, full) || isHidden(b, real)) || bases.every((b) => isForeign(b, real));
   };
 }
 
@@ -76,7 +100,7 @@ export function privateFiles(root) {
   const leadsThere = (address) => filesAsked(root, address).some(isPrivate);
   // The mockups are served from the site's root, so one of them may lie under a folder of the same name.
   const drawn = path.join(root, 'mockups');
-  const isMockup = (at) => { const file = path.join(drawn, at); return isIn(drawn, file) && fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true; };
+  const isMockup = (at) => { const file = path.join(drawn, at); return isIn(drawn, file) && isFile(file); };
   /** Whether the canvas answers for an address itself, and says there who may have what. */
   const isCanvas = (at) => at === '/canvas' || at.startsWith('/canvas/');
   const isElsewhere = (address) => { try { const at = new URL(address, 'http://localhost').pathname; return isCanvas(at) || isMockup(decodeURIComponent(at)); } catch { return false; } };

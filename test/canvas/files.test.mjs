@@ -232,6 +232,24 @@ test('Site.Canvas.KeepsBoth: a file changed while nothing waits to be saved is s
   await done(page);
 });
 
+test('Site.Canvas.KeepsBoth: a change taken back before it was saved is no change to ask about [PSCANVAS-R25]', async () => {
+  const site = await studio({ make: (root) => put(root, 'Mine', MINE) });
+  const page = await openBoard(site, '?board=Mine');
+  await press(page, 'a');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Control+KeyZ');
+  await page.waitForTimeout(1200);
+  assert.deepEqual(readBoardFile(site.root, 'Mine'), MINE);
+  const agent = structuredClone(MINE);
+  agent.nodes[1].x = 900;
+  put(site.root, 'Mine', agent);
+  await until(() => place(page, 'b'), (p) => p[0] === 900, "the agent's place is on the board");
+  await page.waitForTimeout(1000);
+  assert.equal(await page.locator('#conflict').count(), 0, 'nothing is asked');
+  assert.deepEqual(readBoardFile(site.root, 'Mine'), agent);
+  await done(page);
+});
+
 test('Site.Canvas.KeepsBoth: a board whose file is deleted meanwhile is not lost without a word [PSCANVAS-R25]', async () => {
   const site = await studio({ make: (root) => put(root, 'Mine', MINE) });
   const page = await openBoard(site, '?board=Mine');
@@ -287,7 +305,10 @@ test('Site.Canvas.KeepsBoth: a note that is changed in the file while the caret 
   agent.nodes[0].text = 'buy milk! And from the agent: bread';
   agent.nodes[1].label = 'Week two';
   put(site.root, 'Mine', agent);
+  await page.keyboard.press('Control+Home');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   await until(() => wordsIn(page, 'n'), (t) => t === agent.nodes[0].text, "the agent's words are in the field");
+  assert.equal(await page.evaluate(() => document.activeElement.selectionStart), 4, 'and the caret is where it was');
   await page.keyboard.press('Control+End');
   await page.keyboard.type(', and eggs');
   await saved(page);

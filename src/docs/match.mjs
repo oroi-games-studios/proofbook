@@ -165,8 +165,9 @@ export function suiteOfReport(file) {
  */
 export async function loadLatest(get) {
   const latest = await get('latest.json');
+  if (typeof latest?.suites !== 'object' || latest.suites === null || Array.isArray(latest.suites)) throw new Error('latest.json: it does not say which runs are the latest');
   const byRun = new Map();
-  for (const [suite, run] of Object.entries(latest?.suites ?? {})) {
+  for (const [suite, run] of Object.entries(latest.suites)) {
     if (!byRun.has(run)) byRun.set(run, []);
     byRun.get(run).push(suite);
   }

@@ -213,6 +213,21 @@ test('Site.Canvas.Private: the dev server hands none of them out by its path, in
   for (const url of forms) assert.ok(!passes(url), `${url} is not handed out`);
   // One that is not there is answered the same, so that nobody learns which are.
   for (const url of ['/questions/nobody/q1.md', '/research/none.md?import']) assert.ok(!passes(url), `${url} tells nothing`);
+  // Nor is a copy of the pages handed out, inside the site's folder or beside it, nor a page of nobody's.
+  const beside = newFolder();
+  const copies = [path.join(root, '.agents/copy'), path.join(root, 'tools/copy'), beside];
+  for (const at of copies) {
+    fs.mkdirSync(path.join(at, 'questions/bell'), { recursive: true });
+    fs.writeFileSync(path.join(at, 'site.config.json'), '{}');
+    fs.writeFileSync(path.join(at, 'questions/bell/q901.md'), '# Q901');
+    fs.writeFileSync(path.join(at, 'notes.md'), 'notes');
+  }
+  const asPath = (p) => `/@fs/${p.split(path.sep).join('/').replace(/^\//, '')}`;
+  for (const at of copies) for (const end of ['', '?import']) assert.ok(!passes(`${asPath(path.join(at, 'questions/bell/q901.md'))}${end}`), `${at}${end}`);
+  for (const url of ['/.agents/copy/questions/bell/q901.md', '/.agents/copy/notes.md', '/tools/copy/questions/bell/q901.md?import', `${asPath(path.join(beside, 'notes.md'))}?import`]) assert.ok(!passes(url), `${url} is not handed out`);
+  assert.throws(() => plugin.load(path.join(beside, 'notes.md')), /canvas alone/);
+  for (const url of ['/tools/copy/notes.md', '/products/shoplist/?q=.agents', asPath(path.resolve('package.json')), asPath(path.resolve('src/site/canvas/app.mjs')), `${asPath(path.join(root, 'node_modules/.vite/deps/x.js'))}?v=1`]) assert.ok(passes(url), `${url} is served`);
+  fs.rmSync(beside, { recursive: true });
   // However a file is asked for, no plugin is given one of these to read.
   for (const id of [path.join(root, q), `${full.replace(/^(?![a-z]:)/i, '/')}/${q}?import`, `/${q}`, path.join(root, 'products/way-in/shoplist/on-its-own.md'), path.join(root, 'boards/products/bell.canvas')]) assert.throws(() => plugin.load(id), /canvas alone/, id);
   // And all else is served as ever: the pages, the canvas, and a mockup in a folder of the same name.

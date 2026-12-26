@@ -943,7 +943,12 @@ const saver = {
     status();
   },
   async save(keepalive = false) {
-    if (this.busy || this.asking || locked.why || !this.dirty()) { status(); return; }
+    if (this.busy || this.asking || locked.why || !this.dirty()) {
+      // A change taken back before it was saved leaves nothing of the owner's to ask about.
+      if (!this.dirty()) Object.assign(this, { byHand: false, since: null });
+      status();
+      return;
+    }
     this.busy = true;
     this.since = null;
     this.turns += 1;
@@ -969,7 +974,7 @@ const saver = {
     let doc = null;
     let why = theirs.error ?? null;
     if (!why && theirs.version) try { doc = docOf(theirs.doc); } catch (e) { why = e.message; }
-    if (!this.byHand) {
+    if (!this.byHand || !this.dirty()) {
       if (doc) this.take(theirs, doc);
       else if (theirs.version) this.leave(theirs, `its file cannot be read: ${why}`);
       else if (KIND === 'own') this.leave(theirs, 'its file is gone');

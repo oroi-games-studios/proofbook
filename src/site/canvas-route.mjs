@@ -93,16 +93,18 @@ export function publicData(root, now = new Date()) {
   return { version: 'built', local: false, built: true, readAt: now.toISOString(), own: [], ...readCards(root, { priv: false }) };
 }
 
-/** The texts of files, each read again only when its size or its time has changed: to open a file is the slow part. */
+/** What a file looks like from outside. One put in the place of another tells itself apart even with its size and its time. */
+const lookOf = (s) => `${s.size} ${s.mtimeMs} ${s.ctimeMs} ${s.ino}`;
+/** The texts of files, each read again only when the file looks another: to open a file is the slow part. */
 class Texts {
   constructor() { this.kept = new Map(); this.made = new Map(); }
 
   read(file) {
     const s = fs.statSync(file);
     const was = this.kept.get(file);
-    if (was?.size === s.size && was.time === s.mtimeMs) return was.text;
+    if (was?.look === lookOf(s)) return was.text;
     const text = fs.readFileSync(file, 'utf8');
-    this.kept.set(file, { size: s.size, time: s.mtimeMs, text });
+    this.kept.set(file, { look: lookOf(s), text });
     return text;
   }
 
@@ -120,7 +122,7 @@ class Texts {
         try {
           const s = await fs.promises.stat(file);
           const text = await fs.promises.readFile(file, 'utf8');
-          if (!this.kept.has(file)) this.kept.set(file, { size: s.size, time: s.mtimeMs, text });
+          if (!this.kept.has(file)) this.kept.set(file, { look: lookOf(s), text });
         } catch { /* gone meanwhile, and not asked for */ }
       }
     }));
@@ -172,7 +174,7 @@ class Reader {
     if (Date.now() - this.seen.at > 700) this.seen = { at: Date.now(), sum: {} };
     if (this.seen.sum[priv]) return this.seen.sum[priv];
     const hash = createHash('sha256');
-    for (const { file, s } of this.files(priv)) hash.update(`${file}\0${s.size}\0${s.mtimeMs}\n`);
+    for (const { file, s } of this.files(priv)) hash.update(`${file}\0${lookOf(s)}\n`);
     this.seen.sum[priv] = `${hash.digest('hex').slice(0, 16)}${priv && this.days ? `-${this.head?.slice(0, 8)}` : ''}`;
     return this.seen.sum[priv];
   }
