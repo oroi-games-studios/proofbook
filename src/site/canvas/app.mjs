@@ -1471,7 +1471,6 @@ async function start() {
   document.documentElement.dataset.ready = 'board';
   await readRuns();
   refresh();
-  if (asked === null && card && chosen && data.features.some((f) => f.requirements.some((r) => r.id === card)) && !scene.byKey.get(chosen)?.req) { asked = card; refresh(); }
   paint();
   document.documentElement.dataset.ready = 'all';
   if (!data.built) every(1500, follow);

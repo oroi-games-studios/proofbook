@@ -10,7 +10,9 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { METHODS } from '../src/core/extension.mjs';
+import { readCards } from '../src/docs/cards.mjs';
 import { NOT_MADE_YET, PLAY_DRIVERS, PLAY_FIELDS, PLAY_OUTCOMES, PROOF_FIELDS, WAYS, checkRepo, parseFeature, siteConfigOf } from '../src/docs/lib.mjs';
+import { docOf, resolver } from '../src/site/canvas/board.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -47,6 +49,13 @@ describe('the guides', () => {
     has('docs/asking-for-pictures.md', PROOF_FIELDS.filter((f) => !NOT_MADE_YET.proofFields.includes(f)).map((x) => `\`${x}\``));
     has('docs/choosing-checks.md', WAYS.map((w) => `\`${w}\``));
     has('docs/limits.md', Object.values(NOT_MADE_YET).flat());
+  });
+
+  test('the board the guide shows opens, and every card on it is found', () => {
+    const doc = docOf(JSON.parse(blocks(read('docs/canvas.md')).find((b) => b.lang === 'json').code));
+    const resolve = resolver(readCards(path.join(ROOT, 'examples/shoplist/design')));
+    assert.deepEqual(doc.nodes.filter((n) => n.type === 'file').map(resolve), [{ card: 'SHLIST' }, { card: 'SHLIST', req: 'SHLIST-R1' }]);
+    assert.ok(doc.edges.every((e) => doc.nodes.some((n) => n.id === e.fromNode) && doc.nodes.some((n) => n.id === e.toNode)));
   });
 
   test('the feature page the guide shows whole passes check', () => {

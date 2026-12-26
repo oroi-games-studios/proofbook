@@ -29,6 +29,7 @@ You need Node 22 or newer and Python 3.9 or newer. The C# test needs the .NET SD
 | `src/kit-web/` | The web kit |
 | `src/docs/` | The reader and checker of the pages, and matching results to requirements |
 | `src/site/` | The pages as a site |
+| `src/site/canvas/` | The canvas in the browser. `src/docs/cards.mjs` reads what it shows, and `src/docs/boards.mjs` keeps the boards |
 | `sdk/` | Helpers for extensions in Python and C# |
 | `template/`, `template-site/` | What `proofbook init` writes |
 | `docs/`, `skills/` | The guides, and the skills for agents |

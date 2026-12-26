@@ -158,7 +158,8 @@ npx proofbook init --site
 ```
 
 It writes three files and a `package.json` into the folder of pages. There, run `npm install` and `npm run dev`. The
-site is [Astro](https://astro.build) with [Starlight](https://starlight.astro.build).
+site is [Astro](https://astro.build) with [Starlight](https://starlight.astro.build). At `/canvas/` it lays all of them
+out as cards: see [the canvas](canvas.md).
 
 On your machine it reads the results as each page opens. A built site (`npm run build`) has no results unless you set
 `results: true` in `astro.config.mjs`, which copies the newest runs from a local results folder into it, pictures

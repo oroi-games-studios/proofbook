@@ -71,7 +71,7 @@ export function plain(md) {
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/<((?:https?:)[^>]+)>/g, '$1')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?=[^\w*]|$)/g, '$1$2')
+    .replace(/(^|[^\w*])[*_](?!\s)([^*_\n]+)(?<!\s)[*_](?=[^\w*]|$)/g, '$1$2')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
@@ -131,7 +131,7 @@ const WAITING_KINDS = ['question', 'to confirm'];
 export function namesIn(text, from, keys, pages) {
   const ids = new Set();
   const named = new Set();
-  for (const m of text.matchAll(/\b([A-Z][A-Z0-9]{1,7})(?:-([A-Z])(\d+)((?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|to)\s+|\s*[–-]\s*)\2\d+\b)*))?(?![A-Za-z0-9])/g)) {
+  for (const m of text.matchAll(/\b([A-Z][A-Z0-9]{1,7})(?:-([A-Z])(\d+)((?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|to)\s+|\s*[–-]\s*)\2\d+\b)*))?(?![A-Za-z0-9]|-[A-Z]\d)/g)) {
     const [, key, letter, first, rest = ''] = m;
     if (!keys.has(key)) continue;
     if (!letter) { named.add(key); continue; }

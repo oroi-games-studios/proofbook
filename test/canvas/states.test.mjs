@@ -31,7 +31,7 @@ const coloured = (page) => page.evaluate(() => {
   const hue = (c) => {
     const [r, g, b, a] = rgb(c);
     const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
-    if (a < 20 || max - min < 38) return null;
+    if (a < 20 || max - min < 28) return null;
     const h = (max === r ? ((g - b) / (max - min) + 6) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4) * 60;
     return h < 22 || h > 335 ? 'red' : h < 70 ? 'yellow' : h < 175 ? 'green' : null;
   };

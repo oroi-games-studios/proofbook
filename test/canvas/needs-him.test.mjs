@@ -104,10 +104,12 @@ test('Site.Canvas.NeedsHim: a lens fades the cards it is not about and moves non
   assert.equal((await bright()).length, before.length);
   await page.click('text=Proof');
   const proof = await bright();
+  assert.deepEqual(await where(), before, 'Proof moves none');
   assert.ok(proof.some((c) => c.kind === 'feature') && proof.some((c) => c.kind === 'run') && proof.some((c) => c.key === 'stack:know/picture'));
   for (const c of proof) assert.ok(!['question', 'proposal', 'research', 'mockup', 'person', 'item', 'brand'].includes(c.kind), `${c.key} is no proof`);
   await page.click('text=Waiting on me');
   const waits = await bright();
+  assert.deepEqual(await where(), before, 'nor does Waiting on me');
   assert.equal(waits.length, 3 + 12 + 3 + 2 + 2, 'the critical and high questions, three stacks, the proposals and two items');
   for (const c of waits) assert.match(c.text, /waits? (for you|\d)/);
   await page.click('text=Everything');

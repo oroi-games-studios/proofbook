@@ -62,6 +62,8 @@ const STRANGERS = {
   'a page with no name of its own': { headers: { Origin: 'null' } },
   'a request another site makes': { headers: { 'Sec-Fetch-Site': 'cross-site' } },
   'a name that leads here': { headers: { Host: 'evil.example' } },
+  // The site of that name is this one: its pages ask with a name and an origin that agree.
+  'a page under a name that leads here': { headers: { Host: 'evil.example', Origin: 'http://evil.example', 'Sec-Fetch-Site': 'same-origin' } },
   'a tunnel': { headers: { 'X-Forwarded-For': '203.0.113.9' } },
   'a proxy': { headers: { Forwarded: 'for=203.0.113.9' } },
   'another computer': { headers: { 'X-Test-From': '192.168.1.20' } },

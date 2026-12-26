@@ -74,6 +74,7 @@ npx proofbook prove my-product
 | Share what you wrote for an engine | [Writing a kit](docs/extensions/writing-a-kit.md) |
 | Look up a call | [The protocol](docs/protocol.md) |
 | Read, publish and track results | [Results](docs/results.md) |
+| See a whole product at once | [The canvas](docs/canvas.md) |
 | Know what it cannot do | [Limits](docs/limits.md) |
 
 ## The examples

@@ -5,7 +5,7 @@
 //   node test/examples.mjs [--site]     --site also builds the pages of one example as a site
 
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,6 +37,20 @@ function repository(name) {
 function proofbook(cwd, ...args) {
   const r = spawnSync(path.join(cwd, 'node_modules/.bin/proofbook'), args, { cwd, encoding: 'utf8', shell: process.platform === 'win32' });
   return { code: r.status, out: r.stdout + r.stderr };
+}
+/** Runs a folder of pages as a site on this computer, for as long as `use` takes. */
+async function onDevServer(cwd, use) {
+  const port = 20_000 + (process.pid % 20_000);
+  const server = spawn(process.execPath, [path.join(cwd, 'node_modules/astro/astro.js'), 'dev', '--port', String(port)], { cwd, stdio: 'ignore' });
+  const get = async (at) => (await fetch(`http://localhost:${port}${at}`)).text();
+  try {
+    for (let i = 0; ; i++) {
+      try { await get('/canvas/'); break; } catch (e) { if (i > 120) throw e; await new Promise((r) => { setTimeout(r, 500); }); }
+    }
+    await use(get);
+  } finally {
+    await new Promise((r) => { server.on('exit', r); server.kill(); });
+  }
 }
 function passes(cwd, args, pattern) {
   const r = proofbook(cwd, ...args);
@@ -115,8 +129,18 @@ try {
     const astro = path.join(site, 'astro.config.mjs');
     fs.writeFileSync(astro, fs.readFileSync(astro, 'utf8').replace('results: false', 'results: true'));
     execFileSync(npm, ['install', '--no-audit', '--no-fund', '--silent'], { cwd: site, stdio: 'inherit' });
+    // A question to the owner lies beside the pages. The canvas shows it on this computer, and the built site holds no word of it.
+    const question = path.join(site, 'questions/shoplist/high/q001-a-word.md');
+    fs.mkdirSync(path.dirname(question), { recursive: true });
+    fs.writeFileSync(question, '# Q1. What of the zebrafish?\n\n## Answer\n');
     execFileSync(npm, ['run', 'build'], { cwd: site, stdio: 'inherit' });
-    for (const f of ['index.html', 'products/shoplist/the-list/index.html', 'requirements.json', 'results/latest.json']) assert.ok(fs.existsSync(path.join(site, 'dist', f)), `the site has ${f}`);
+    for (const f of fs.readdirSync(path.join(site, 'dist'), { recursive: true, withFileTypes: true }).filter((e) => e.isFile())) assert.ok(!fs.readFileSync(path.join(f.parentPath, f.name)).includes('zebrafish'), `${f.name} holds no word of a question`);
+    assert.match(fs.readFileSync(path.join(site, 'dist/products/shoplist/the-list/index.html'), 'utf8'), /href="\/canvas\/\?product=shoplist&(?:amp;|#x26;|#38;)?card=SHLIST"/, 'a page links to its card');
+    await onDevServer(site, async (get) => {
+      assert.match(await get('/canvas/data.json'), /zebrafish/);
+      for (const at of ['', '?raw', '?url', '?import&raw']) assert.doesNotMatch(await get(`/@fs/${question.split(path.sep).join('/')}${at}`), /zebrafish/, `the dev server hands out no question by its path${at}`);
+    });
+    for (const f of ['canvas/index.html', 'canvas/data.json', 'index.html', 'products/shoplist/the-list/index.html', 'requirements.json', 'results/latest.json']) assert.ok(fs.existsSync(path.join(site, 'dist', f)), `the site has ${f}`);
     console.log('ok   shoplist: the pages build as a site, with their results');
   }
   console.log('every example works in a repository of its own');

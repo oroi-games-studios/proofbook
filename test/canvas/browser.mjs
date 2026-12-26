@@ -43,11 +43,19 @@ export async function done(page) {
   await page.context().close();
 }
 
-/** Every card in the document: its key, card, kind, place and size on the board, and its words. */
-export const cards = (page) => page.evaluate(() => [...document.querySelectorAll('.card')].map((e) => ({
-  key: e.dataset.key, card: e.dataset.card ?? null, kind: e.dataset.kind, x: parseFloat(e.style.left), y: parseFloat(e.style.top), w: parseFloat(e.style.width), h: parseFloat(e.style.height),
-  over: e.classList.contains('over'), dim: e.classList.contains('dim'), isNew: e.getAttribute('aria-label')?.startsWith('new ') ?? false, text: e.getAttribute('aria-label'),
-})));
+/** Every card in the document: its key, card, kind, its place and size on the board as it is drawn, and its words. */
+export const cards = (page) => page.evaluate(() => {
+  const m = new DOMMatrix(getComputedStyle(document.getElementById('world')).transform);
+  const v = document.getElementById('view').getBoundingClientRect();
+  const back = (x) => Math.round(x / m.a);
+  return [...document.querySelectorAll('.card')].map((e) => {
+    const r = e.getBoundingClientRect();
+    return {
+      key: e.dataset.key, card: e.dataset.card ?? null, kind: e.dataset.kind, x: back(r.x - v.x - m.e), y: back(r.y - v.y - m.f), w: back(r.width), h: back(r.height),
+      over: e.classList.contains('over'), dim: e.classList.contains('dim'), isNew: e.getAttribute('aria-label')?.startsWith('new ') ?? false, text: e.getAttribute('aria-label'),
+    };
+  });
+});
 export const card = async (page, id) => (await cards(page)).find((c) => c.card === id || c.key === id);
 /** Where the frames and the groups' boxes lie: {frames: {id: rect}, boxes: {id: rect}}. */
 export const areas = (page) => page.evaluate(() => {

@@ -117,3 +117,4 @@ to do when it passes.
 - [Ask for a run](asking-for-runs.md), to prove that a flow works and not only that a screen looks right.
 - [Bring in the tests you have](results.md#tests-you-already-have).
 - [Read the pages as a site](results.md#the-site), with each result beside its promise.
+- [See all of it on one board](canvas.md).
