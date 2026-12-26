@@ -92,6 +92,11 @@ pre.mermaid {
   margin-top: 0.5rem;
 }
 
+/* The way from a page to its card on the canvas is a link like any other of the page. */
+.proofbook-on-canvas {
+  color: var(--sl-color-text-accent);
+}
+
 /* The four states, each on its tint with its deep shade as text (4.5:1 or better). */
 .proofbook-state {
   display: inline-block;

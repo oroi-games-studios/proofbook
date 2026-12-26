@@ -111,7 +111,7 @@ header nav { white-space: nowrap; font-size: 13px; }
 
 /* Three distances. The box of a card never changes, so nothing moves as one comes closer. */
 /* Far away a long word of a title still fits on a line, if need be a little smaller. */
-.far .card h3 { font-size: max(calc(9.5px * var(--up)), min(calc(13px * var(--up)), var(--word, 99px))); line-height: 1.1; padding-bottom: .12em; -webkit-line-clamp: var(--lines, 4); }
+.far .card h3 { font-size: max(calc(9.5px * var(--up)), min(calc(13px * var(--up)), var(--word, 99px))); line-height: 1.1; -webkit-line-clamp: var(--lines, 4); }
 .far .card .sum { font-size: calc(12px * var(--up)); line-height: 1.35; }
 .far .card.stack .n { font-size: 1.35em; }
 .mid .card .kind { font-size: 15px; }
