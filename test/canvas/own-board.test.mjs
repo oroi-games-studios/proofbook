@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { listBoards, nameProblem, renameBoard, writeBoard } from '../../src/docs/boards.mjs';
+import { newFolder } from './studio.mjs';
 import { areas, boardFile, card, cards, covering, done, drag, inside, openBoard, pointOn, press, readBoardFile, saved, studio, until } from './browser.mjs';
 
 const ready = (page) => page.waitForSelector('html[data-ready=all]');
@@ -197,6 +199,55 @@ test('Site.Canvas.OwnBoard: every board of one\'s own is listed by name, opened,
   await ready(page);
   assert.equal(await page.textContent('h1'), 'Þriðja borðið');
   assert.equal((await cards(page)).length, 1);
+  await done(page);
+});
+
+test('Site.Canvas.OwnBoard: no board takes the place of another whose name differs only in its capitals or its accents [PSCANVAS-R39]', () => {
+  const root = newFolder();
+  const at = (name) => boardFile(root, name);
+  const make = (name, id) => { fs.mkdirSync(path.join(root, 'boards'), { recursive: true }); fs.writeFileSync(at(name), JSON.stringify({ nodes: [], edges: [], id })); };
+  const [composed, decomposed] = ['Café'.normalize('NFC'), 'Café'.normalize('NFD')];
+  make(composed, 1);
+  make('plan', 2);
+  const has = (name) => JSON.parse(fs.readFileSync(at(name), 'utf8')).id;
+  assert.throws(() => renameBoard(root, 'plan', decomposed, []), /already/);
+  assert.throws(() => writeBoard(root, decomposed, { base: null, doc: { nodes: [], edges: [] } }, []), /already/);
+  assert.throws(() => writeBoard(root, 'CAFÉ', { base: null, doc: { nodes: [], edges: [] } }, []), { status: 409 });
+  assert.deepEqual([has(composed), has('plan')], [1, 2]);
+  // Its own name in other letters is no other board.
+  renameBoard(root, 'plan', 'Plan', []);
+  assert.deepEqual(listBoards(root).map((b) => b.name), [composed, 'Plan']);
+  // On a disk that tells the two apart they may both be there, and then neither takes the other's place.
+  make('plan', 3);
+  if (fs.readdirSync(path.join(root, 'boards')).length === 3) {
+    assert.throws(() => renameBoard(root, 'plan', 'Plan', []), /already/);
+    assert.deepEqual([has('plan'), has('Plan')], [3, 2]);
+  }
+  for (const name of ['COM¹', 'lpt²', 'CONIN$', 'conout$']) assert.ok(nameProblem(name), `${name} is no name for a file`);
+  fs.rmSync(root, { recursive: true });
+});
+
+test('Site.Canvas.OwnBoard: a whole product is a card too, put there by hand or by an agent [PSCANVAS-R18]', async () => {
+  const site = await studio();
+  const page = await newBoard(site, 'Products');
+  await add(page, 'Shopping list', 'product:shoplist');
+  const mine = (await cards(page))[0];
+  assert.match(mine.text, /^product\. Shopping list\. \d+ pass, 4 fail, .*162 wait for you$/);
+  assert.equal(await page.textContent('#fails'), '4 failing');
+  assert.equal(await page.textContent('#waits'), '162 wait for you');
+  await saved(page);
+  const doc = readBoardFile(site.root, 'Products');
+  assert.deepEqual([doc.nodes[0].file, doc.nodes[0].ref], ['products/shoplist/README.md', undefined]);
+  doc.nodes.push({ id: 'bell', type: 'file', file: 'products/bell/README.md', x: doc.nodes[0].x, y: doc.nodes[0].y + 400, width: 340, height: 240 });
+  fs.writeFileSync(boardFile(site.root, 'Products'), JSON.stringify(doc));
+  await until(() => card(page, 'bell'), (c) => c?.kind === 'product' && /Door bell/.test(c.text), "an agent's is one as well");
+  // It is found by its name, and opens on its board.
+  await page.keyboard.press('/');
+  await page.fill('#find', 'door bell');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => document.querySelector('.card.sel')?.dataset.key), 'bell');
+  await page.dblclick('.card[data-key="bell"]');
+  await page.waitForURL(/product=bell/);
   await done(page);
 });
 

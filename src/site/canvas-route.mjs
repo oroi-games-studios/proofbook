@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRepo, readSiteConfig, settingsOf, tokensCss } from '../docs/lib.mjs';
+import { readSiteConfig, settingsOf, subdirs, tokensCss } from '../docs/lib.mjs';
 import { PRIVATE_DIRS, STUDIO, readCards } from '../docs/cards.mjs';
 import { firstDays, headOf, itemKey } from '../docs/history.mjs';
 import { privateFiles } from './private-files.mjs';
@@ -36,6 +36,7 @@ export function canvasFiles(root) {
   const tokens = JSON.parse(fs.readFileSync(fs.existsSync(own) ? own : path.join(HERE, 'tokens.json'), 'utf8'));
   const css = `${tokensCss(tokens, prefix)}\n${fs.readFileSync(path.join(HERE, 'canvas', 'canvas.css'), 'utf8').replaceAll('proofbook-', `${prefix}-`)}`;
   const files = {
+    // The scripts are all asked for at once, and the fonts, which may come from far away, are not waited for.
     'index.html': ['text/html; charset=utf-8', `<!doctype html>
 <html lang="en">
 <head>
@@ -43,8 +44,8 @@ export function canvasFiles(root) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The canvas · ${escapeHtml(config.title)}</title>
 <link rel="icon" href="data:,">
-${config.fonts ? `<link rel="stylesheet" href="${escapeHtml(config.fonts)}">\n` : ''}<link rel="stylesheet" href="/canvas/app/canvas.css">
-<script type="module" src="/canvas/app/app.js"></script>
+${config.fonts ? `<link rel="stylesheet" href="${escapeHtml(config.fonts)}" media="print" onload="this.media='all'">\n` : ''}<link rel="stylesheet" href="/canvas/app/canvas.css">
+${Object.keys(SCRIPTS).map((name) => `<link rel="modulepreload" href="/canvas/app/${name}">\n`).join('')}<script type="module" src="/canvas/app/app.js"></script>
 </head>
 <body><noscript>The canvas is drawn by a script, and scripts are turned off here. Every page it shows is on <a href="/">the site</a>.</noscript></body>
 </html>
@@ -92,6 +93,40 @@ export function publicData(root, now = new Date()) {
   return { version: 'built', local: false, built: true, readAt: now.toISOString(), own: [], ...readCards(root, { priv: false }) };
 }
 
+/** The texts of files, each read again only when its size or its time has changed: to open a file is the slow part. */
+class Texts {
+  constructor() { this.kept = new Map(); this.made = new Map(); }
+
+  read(file) {
+    const s = fs.statSync(file);
+    const was = this.kept.get(file);
+    if (was?.size === s.size && was.time === s.mtimeMs) return was.text;
+    const text = fs.readFileSync(file, 'utf8');
+    this.kept.set(file, { size: s.size, time: s.mtimeMs, text });
+    return text;
+  }
+
+  /** What is made of a file's text, made again only when the text is another. */
+  once(file, text, make) {
+    if (this.made.get(file)?.text !== text) this.made.set(file, { text, value: make(text) });
+    return this.made.get(file).value;
+  }
+
+  /** Reads many ahead of their being asked for, a few at a time, while the server goes on answering. */
+  async ahead(files) {
+    const left = files.filter((f) => !this.kept.has(f));
+    await Promise.all(Array.from({ length: 12 }, async () => {
+      for (let file = left.pop(); file; file = left.pop()) {
+        try {
+          const s = await fs.promises.stat(file);
+          const text = await fs.promises.readFile(file, 'utf8');
+          if (!this.kept.has(file)) this.kept.set(file, { size: s.size, time: s.mtimeMs, text });
+        } catch { /* gone meanwhile, and not asked for */ }
+      }
+    }));
+  }
+}
+
 /** Reads the pages for the canvas, and again only when one of the files they are in has changed. */
 class Reader {
   constructor(root, { history = true } = {}) {
@@ -101,6 +136,13 @@ class Reader {
     this.head = null;
     this.seen = { at: -1e9, sum: { true: '', false: '' } };
     this.kept = new Map();
+    this.texts = new Texts();
+  }
+
+  /** Reads ahead what a reader who has just come is about to ask for; the private folders only for the owner. */
+  ahead(priv) {
+    if (this.kept.has(priv)) return;
+    this.texts.ahead(this.files(priv).map((f) => f.file).filter((f) => /\.(md|html?|css)$/i.test(f)));
   }
 
   folders(priv) {
@@ -109,25 +151,28 @@ class Reader {
     return priv ? [...pages, ...PRIVATE_DIRS.filter((d) => d !== 'boards')] : pages;
   }
 
-  /** A sum of the names, sizes and times of every file the cards are read from. */
-  sum(priv) {
-    if (Date.now() - this.seen.at > 700) this.seen = { at: Date.now(), sum: {} };
-    if (this.seen.sum[priv]) return this.seen.sum[priv];
-    const hash = createHash('sha256');
+  /** Every file the cards are read from, with its size and time: [{file, s}]. */
+  files(priv) {
+    const found = [];
+    const add = (file) => { try { const s = fs.statSync(file); if (s.isFile()) found.push({ file, s }); } catch { /* none, or gone meanwhile */ } };
     const walk = (dir) => {
       let list;
       try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       for (const e of list) {
         const full = path.join(dir, e.name);
-        if (e.isDirectory()) { if (e.name !== 'node_modules' && !e.name.startsWith('.')) walk(full); } else {
-          try { const s = fs.statSync(full); hash.update(`${full}\0${s.size}\0${s.mtimeMs}\n`); } catch { /* gone meanwhile */ }
-        }
+        if (!e.isDirectory()) add(full); else if (e.name !== 'node_modules' && !e.name.startsWith('.')) walk(full);
       }
     };
-    for (const name of [...this.folders(priv), 'site.config.json']) {
-      const full = path.join(this.root, name);
-      if (/\.\w+$/.test(name)) { try { const s = fs.statSync(full); hash.update(`${name}\0${s.size}\0${s.mtimeMs}\n`); } catch { /* none */ } } else walk(full);
-    }
+    for (const name of [...this.folders(priv), 'site.config.json']) (/\.\w+$/.test(name) ? add : walk)(path.join(this.root, name));
+    return found;
+  }
+
+  /** A sum of their names, sizes and times: another one when any of them has changed. */
+  sum(priv) {
+    if (Date.now() - this.seen.at > 700) this.seen = { at: Date.now(), sum: {} };
+    if (this.seen.sum[priv]) return this.seen.sum[priv];
+    const hash = createHash('sha256');
+    for (const { file, s } of this.files(priv)) hash.update(`${file}\0${s.size}\0${s.mtimeMs}\n`);
     this.seen.sum[priv] = `${hash.digest('hex').slice(0, 16)}${priv && this.days ? `-${this.head?.slice(0, 8)}` : ''}`;
     return this.seen.sum[priv];
   }
@@ -154,11 +199,19 @@ class Reader {
 
   version(priv) { return priv ? `${this.sum(true)}.${this.own().sum}` : this.sum(false); }
 
+  cards(priv, since) {
+    const { texts } = this;
+    // How a page is read depends on the settings, so with other settings every page is made anew.
+    const settings = JSON.stringify(readSiteConfig(this.root));
+    if (settings !== this.settings) { texts.made.clear(); this.settings = settings; }
+    return readCards(this.root, { priv, since, read: (file) => texts.read(file), once: (...of) => texts.once(...of) });
+  }
+
   data(priv) {
     const version = this.version(priv);
     if (this.kept.get(priv)?.version === version) return this.kept.get(priv);
     const since = (file, item) => (item === undefined ? this.days?.files.get(file) : this.days?.items.get(`${file}\n${itemKey(item)}`)) ?? null;
-    const data = { version, local: priv, readAt: new Date().toISOString(), own: priv ? this.own().own : [], ...readCards(this.root, { priv, since }) };
+    const data = { version, local: priv, readAt: new Date().toISOString(), own: priv ? this.own().own : [], ...this.cards(priv, since) };
     this.kept.set(priv, data);
     return data;
   }
@@ -169,10 +222,13 @@ class Reader {
 /** A connect middleware for /canvas/. */
 export function canvasMiddleware(root, options = {}) {
   const reader = new Reader(root, options);
-  const products = () => { const ids = loadRepo(root).products.map((p) => p.id); return [...ids, ids.includes(STUDIO) ? `the-${STUDIO}` : STUDIO]; };
-  let lastProducts = { at: 0, ids: [] };
-  const productIds = () => { if (Date.now() - lastProducts.at > 3000) lastProducts = { at: Date.now(), ids: products() }; return lastProducts.ids; };
+  // The products' folders say their names: no page is read for them, since every save and every look at a board asks.
+  const productIds = () => {
+    const ids = subdirs(path.join(root, settingsOf(readSiteConfig(root)).P.dir));
+    return [...ids, ids.includes(STUDIO) ? `the-${STUDIO}` : STUDIO];
+  };
   reader.readHistory();
+  reader.ahead(false);
   let checked = Date.now();
 
   return async (req, res, next) => {
@@ -195,6 +251,7 @@ export function canvasMiddleware(root, options = {}) {
       const mine = isOwnComputer(req);
       const read = req.method === 'GET' || req.method === 'HEAD';
       if (read && (file === '' || file.startsWith('app/'))) {
+        if (file === '' && mine) reader.ahead(true);
         const found = canvasFiles(root)[file || 'index.html'];
         return found ? send(200, ...found) : json(404, { error: 'no such file' });
       }

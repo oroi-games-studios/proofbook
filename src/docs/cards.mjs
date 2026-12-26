@@ -63,7 +63,7 @@ function filesUnder(root, dir) {
     .map((e) => toPosix(path.relative(root, path.join(e.parentPath ?? e.path, e.name))))
     .sort();
 }
-const readText = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/^\uFEFF/, '');
+const readFile = (file) => fs.readFileSync(file, 'utf8');
 
 /** Markdown as the plain words a card shows. */
 export function plain(md) {
@@ -148,6 +148,7 @@ export function namesIn(text, from, keys, pages) {
   return { ids, pages: named };
 }
 
+const PATH_LETTER = /[\w./-]/;
 /** Every file a text links to or names by its path, as paths from the root; a route of the site is kept as it is. */
 export function linksIn(text, from) {
   const found = new Set();
@@ -166,7 +167,13 @@ export function linksIn(text, from) {
     // A mockup is served with mockups/ as the root, so its links to a page climb one folder less.
     if (from.startsWith('mockups/')) found.add(`/${path.posix.normalize(path.posix.join(path.posix.dirname(from.slice('mockups/'.length)), target)).replace(/^(\.\.\/)+/, '')}`);
   }
-  for (const m of text.matchAll(/(?<![\w./-])((?:[\w-]+\/)+[\w-]+\.(?:md|html))\b/g)) found.add(m[1]);
+  // A path in the words, such as a/b/page.md: found from its end, since a long mockup holds few ends and many starts.
+  for (const m of text.matchAll(/\.(?:md|html)\b/g)) {
+    let from = m.index;
+    while (from > 0 && PATH_LETTER.test(text[from - 1])) from -= 1;
+    const name = text.slice(from, m.index);
+    if (/^(?:[\w-]+\/)+[\w-]+$/.test(name)) found.add(name + m[0]);
+  }
   return found;
 }
 
@@ -180,10 +187,12 @@ function keysAlone(text, keys) {
 /**
  * Every card, board and tie of a repository. With `priv` the questions, proposals and research notes are read as well;
  * without it none of those files is opened, so nothing said about them, a count included, can reach a reader.
- * `since` gives the day a file or an item first appeared: (path, itemText?) -> 'YYYY-MM-DD' or null.
+ * `since` gives the day a file or an item first appeared: (path, itemText?) -> 'YYYY-MM-DD' or null. `read` and
+ * `once` are as loadRepo has them.
  */
-export function readCards(root, { priv = false, since = () => null } = {}) {
-  const repo = loadRepo(root);
+export function readCards(root, { priv = false, since = () => null, read = readFile, once } = {}) {
+  const repo = loadRepo(root, undefined, { read, once });
+  const readText = (rel) => read(path.join(root, rel)).replace(/^\uFEFF/, '');
   const s = settingsOf(repo.config);
   const P = s.P;
   const cards = new Map();
@@ -223,7 +232,7 @@ export function readCards(root, { priv = false, since = () => null } = {}) {
 
   for (const p of repo.people) add({ id: p.path, kind: 'person', file: p.path, ref: null, title: String(p.data.title ?? p.id), goal: plain(p.data.description ?? ''), route: routeForPath(p.path), person: p.id });
   for (const file of filesUnder(root, 'brand').filter((f) => f.endsWith('.md') && !isReadme(f) && f.split('/').length === 2)) {
-    const { data } = parseFrontmatter(readText(root, file));
+    const { data } = parseFrontmatter(readText(file));
     const id = path.posix.basename(file, '.md');
     add({ id: file, kind: 'brand', file, ref: null, title: String(data.title ?? id), goal: plain(data.description ?? ''), route: routeForPath(file), ...ownerOf(id) });
   }
@@ -255,7 +264,7 @@ export function readCards(root, { priv = false, since = () => null } = {}) {
 
   // The mockups: every page of them, and every picture no such page shows.
   const mockupFiles = filesUnder(root, 'mockups').filter((f) => !f.split('/').some((x) => /^[_.]/.test(x)));
-  const mockupText = new Map(mockupFiles.filter((f) => /\.(html?|css)$/i.test(f)).map((f) => [f, readText(root, f)]));
+  const mockupText = new Map(mockupFiles.filter((f) => /\.(html?|css)$/i.test(f)).map((f) => [f, readText(f)]));
   const drawn = [...mockupText.values()].join('\n');
   const pictures = mockupFiles.filter((f) => PICTURE_FILE.test(f));
   const mockupOwner = (file) => { const [, name, sub, last] = file.split('/'); return ownerOf(sub === undefined ? '' : name, last === undefined ? undefined : sub); };
@@ -269,7 +278,7 @@ export function readCards(root, { priv = false, since = () => null } = {}) {
   // The work that only the owner, or a reader with a role, is shown.
   const files = (dir) => (priv ? filesUnder(root, dir).filter((f) => f.endsWith('.md') && !isReadme(f) && f.split('/').length > 2) : []);
   const texts = new Map();
-  const text = (file) => { if (!texts.has(file)) texts.set(file, readText(root, file)); return texts.get(file); };
+  const text = (file) => { if (!texts.has(file)) texts.set(file, readText(file)); return texts.get(file); };
   const asked = new Map(); // what each product's question files name
   const order = new Map(); // a list of questions names them in the order to answer them
   for (const file of files('questions')) {
@@ -284,7 +293,7 @@ export function readCards(root, { priv = false, since = () => null } = {}) {
     // A part numbers its questions on its own, so its name goes into the reference.
     const ref = number ? `${owner.part && rest[0] === owner.part ? `${name}/${owner.part}` : name}/Q${number}` : null;
     const listFile = path.posix.join(path.posix.dirname(path.posix.dirname(file)), 'README.md');
-    if (!order.has(listFile)) order.set(listFile, fs.existsSync(path.join(root, listFile)) ? [...linksIn(readText(root, listFile), listFile)] : []);
+    if (!order.has(listFile)) order.set(listFile, fs.existsSync(path.join(root, listFile)) ? [...linksIn(readText(listFile), listFile)] : []);
     const at = order.get(listFile).indexOf(file);
     const n = names(body, file);
     if (!asked.has(owner.board)) asked.set(owner.board, []);
@@ -319,7 +328,7 @@ export function readCards(root, { priv = false, since = () => null } = {}) {
   const D = `${P.dir}/`;
   const isPage = new Set(repo.features.map((f) => f.path));
   for (const page of listSitePages(root, repo.config).filter((p) => !isPage.has(p))) {
-    const body = readText(root, page);
+    const body = readText(page);
     if (!/^#{1,6}\s+Unresolved\s*$/mi.test(body)) continue;
     const [, name, sub] = page.startsWith(D) ? page.split('/') : [];
     const owner = page.split('/').length > 2 && name ? ownerOf(name, sub) : { board: studio, part: null };

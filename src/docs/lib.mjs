@@ -498,19 +498,25 @@ export function requestFingerprint(p) {
 /** A proof's fingerprint: the same as any request's. */
 export const proofFingerprint = requestFingerprint;
 
-function readPage(root, rel) {
-  return { path: rel, ...parseFrontmatter(fs.readFileSync(path.join(root, rel), 'utf8')) };
+const readFile = (file) => fs.readFileSync(file, 'utf8');
+function readPage(root, rel, read = readFile) {
+  return { path: rel, ...parseFrontmatter(read(path.join(root, rel))) };
 }
 
 const mdFiles = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md') && !isReadme(f)).sort() : []);
-const subdirs = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort().filter((f) => fs.statSync(path.join(dir, f)).isDirectory()) : []);
-const overview = (root, rel, extra) => (fs.existsSync(path.join(root, rel)) ? { ...extra, ...readPage(root, rel) } : { ...extra, path: null, data: {} });
+export const subdirs = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort().filter((f) => fs.statSync(path.join(dir, f)).isDirectory()) : []);
+const overviewWith = (read) => (root, rel, extra) => (fs.existsSync(path.join(root, rel)) ? { ...extra, ...readPage(root, rel, read) } : { ...extra, path: null, data: {} });
 
-/** Every page of a repository, read with the repository's own configuration (site.config.json). */
-export function loadRepo(root, config = readSiteConfig(root)) {
+/**
+ * Every page of a repository, read with the repository's own configuration (site.config.json). `read` gives a file's
+ * text and `once` a page made from its text, for a caller that reads the pages again and again and keeps both for the
+ * files that have not changed.
+ */
+export function loadRepo(root, config = readSiteConfig(root), { read = readFile, once = (file, text, make) => make(text) } = {}) {
+  const overview = overviewWith(read);
   const s = settingsOf(config);
   const D = s.P.dir;
-  const readFeature = (rel) => parseFeature(fs.readFileSync(path.join(root, rel), 'utf8'), rel, config);
+  const readFeature = (rel) => { const file = path.join(root, rel); return once(file, read(file), (text) => parseFeature(text, rel, config)); };
   const features = mdFiles(path.join(root, 'capabilities')).map((f) => readFeature(`capabilities/${f}`));
   const products = [];
   for (const name of subdirs(path.join(root, D))) {
@@ -530,7 +536,7 @@ export function loadRepo(root, config = readSiteConfig(root)) {
     for (const f of mdFiles(path.join(root, 'strategy', name))) features.push(readFeature(`strategy/${name}/${f}`));
     return overview(root, `strategy/${name}/README.md`, { id: name });
   });
-  const people = mdFiles(path.join(root, 'people')).map((f) => ({ id: f.replace(/\.md$/, ''), ...readPage(root, `people/${f}`) }));
+  const people = mdFiles(path.join(root, 'people')).map((f) => ({ id: f.replace(/\.md$/, ''), ...readPage(root, `people/${f}`, read) }));
   const parts = products.flatMap((p) => p.parts);
   const audiences = s.AUDIENCES.map((id) => overview(root, `${id}/README.md`, { id }));
   const testsFile = path.join(root, TESTS_JSON);

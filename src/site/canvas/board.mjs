@@ -22,16 +22,18 @@ export const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b
 // ---------- which card a node is ----------
 
 /**
- * What a `file` node stands for: {card} with the card's id, {req} as well when it is one requirement, or {gone} naming
- * what is missing. Its `ref` is looked for first, so a page that has moved is still found; the path is enough without.
+ * What a `file` node stands for: {card} with the card's id, {req} as well when it is one requirement, {product} with a
+ * product's id for its overview, or {gone} naming what is missing. Its `ref` is looked for first, so a page that has
+ * moved is still found; the path is enough without.
  */
-export function resolver({ cards, features }) {
+export function resolver({ cards, features, boards = [] }) {
   const byRef = new Map();
   const byFile = new Map();
   for (const c of Object.values(cards)) {
     if (c.ref && !byRef.has(c.ref)) byRef.set(c.ref, c.id);
     if (!c.of && c.kind !== 'item' && (!byFile.has(c.file) || c.page)) byFile.set(c.file, c.id);
   }
+  const products = new Map(boards.filter((b) => b.file).map((b) => [b.file, b.id]));
   const reqs = new Map(features.flatMap((f) => f.requirements.map((r) => [r.id, f.path])));
   return (node) => {
     const file = String(node.file ?? '').replace(/\\/g, '/').replace(/^\.?\//, '');
@@ -42,6 +44,7 @@ export function resolver({ cards, features }) {
       // One requirement, picture, run or way of checking of a page is not its page: when it is gone, the card says so.
       if (/^[A-Z][A-Z0-9]*(-[A-Z]\d+|\/.+)$/.test(ref) || ref.includes('#')) return { gone: ref, file };
     }
+    if (products.has(file)) return { product: products.get(file) };
     return byFile.has(file) ? { card: byFile.get(file) } : { gone: ref ?? file, file };
   };
 }

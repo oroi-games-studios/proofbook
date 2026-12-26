@@ -9,7 +9,7 @@ import path from 'node:path';
 export const BOARDS_DIR = 'boards';
 const END = '.canvas';
 /** What a name may not be on one system or another. A name that is fine here and no file elsewhere is no name. */
-const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[\d¹²³]|lpt[\d¹²³])(\.|$)/i;
 const versionOf = (text) => createHash('sha256').update(text).digest('hex').slice(0, 20);
 
 export class BoardError extends Error {
@@ -72,6 +72,14 @@ export function listBoards(root) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * The board of one's own whose name another disk would take for this one, or the eye: one in other capitals, or with
+ * an é written in the other of its two ways.
+ */
+const twinOf = (root, name) => { const plain = (x) => x.normalize('NFC').toLowerCase(); return listBoards(root).find((b) => b.name !== name && plain(b.name) === plain(name)) ?? null; };
+const taken = (name) => new BoardError(409, `there is a board named ${name} already`, { board: null });
+const isSameFile = (a, b) => { const [x, y] = [a, b].map((f) => fs.statSync(f, { bigint: true, throwIfNoEntry: false })); return Boolean(x && y && x.dev === y.dev && x.ino === y.ino); };
+
 /** A document as text, written as the file was: its indentation, its line ends and its last line. */
 function textOf(doc, before = '') {
   const indent = /\n([ \t]+)\S/.exec(before)?.[1] ?? (before.trim() ? 0 : '\t');
@@ -104,6 +112,8 @@ export function writeBoard(root, id, { base = null, doc }, products) {
     return at;
   };
   const before = same();
+  const twin = !before && !String(id).includes('/') && twinOf(root, id);
+  if (twin) throw taken(twin.name);
   const text = textOf(doc, before?.text);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   inBoards(root, file);
@@ -127,8 +137,10 @@ export function renameBoard(root, id, to, products) {
   const from = inBoards(root, fileOf(root, id, products));
   const file = fileOf(root, to, products);
   if (!fs.existsSync(from)) throw new BoardError(404, `there is no board named ${id}`);
-  const same = path.basename(from).toLowerCase() === path.basename(file).toLowerCase();
-  if (!same && fs.existsSync(file)) throw new BoardError(409, `there is a board named ${to} already`);
+  // Another way to write its own name is no other board: on many a disk the two are one file.
+  if (fs.existsSync(file) && !isSameFile(from, file)) throw taken(to);
+  const twin = twinOf(root, to);
+  if (twin && twin.name !== id) throw taken(twin.name);
   replaceFile(from, file);
 }
 

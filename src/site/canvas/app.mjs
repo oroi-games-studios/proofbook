@@ -203,6 +203,7 @@ function itemOf(node) {
   if (node.type === 'group') return { ...base, kind: 'frame' };
   if (node.type !== 'file') return { ...base, kind: 'other' };
   const r = resolve(node);
+  if (r.product) return { ...base, kind: 'product', board: data.boards.find((b) => b.id === r.product) };
   return r.gone ? { ...base, kind: 'gone', gone: r.gone === r.file || !r.file ? r.gone : `${r.gone}, in ${r.file}` } : { ...base, kind: r.req ? 'requirement' : data.cards[r.card].kind, ...r };
 }
 const byWeight = (ids) => ids.map((id, i) => {
@@ -360,7 +361,7 @@ function draw() {
     e.className = item.kind === 'frame' ? 'frame own' : ['card', item.kind, f.waiting ? 'waiting' : '', f.failing ? 'failing' : '', item.inStack ? 'over' : ''].filter(Boolean).join(' ');
     e.dataset.key = item.key;
     e.dataset.kind = item.kind;
-    if (item.card) e.dataset.card = item.req ?? item.card;
+    if (nameOf(item)) e.dataset.card = nameOf(item);
     px(e, item);
     if (item.kind === 'frame') {
       e.firstChild.textContent = item.node.label ?? '';
@@ -695,11 +696,13 @@ function closeStack(back = true) {
   els.get(key)?.focus({ preventScroll: true });
 }
 
+/** The name an item goes by in a link and in a search: a requirement's id, a card's, or a product's. */
+const nameOf = (item) => item.req ?? item.card ?? (item.board ? `product:${item.board.id}` : undefined);
 /** Goes to a card or a requirement wherever it is on the board, opening the stack it lies in. False when it is not on it. */
 function goTo(id) {
   const req = states && data.features.some((f) => f.requirements.some((r) => r.id === id)) ? id : data.features.flatMap((f) => f.requirements).some((r) => r.id === id) ? id : null;
   const card = KIND === 'studio' ? null : req ? Object.values(data.cards).find((c) => c.page && data.features.some((f) => f.path === c.file && f.requirements.some((r) => r.id === req)))?.id : data.cards[id]?.id ?? Object.values(data.cards).find((c) => c.ref === id || (c.file === id && !c.of && c.kind !== 'item'))?.id;
-  let item = scene.all.find((i) => i.key === id || i.key === `product:${id}` || i.key === `board:${id}`) ?? (req && scene.items.find((i) => i.req === req)) ?? (card && scene.items.find((i) => i.card === card && !i.req));
+  let item = scene.all.find((i) => i.key === id || i.key === `product:${id}` || i.key === `board:${id}` || (i.board && nameOf(i) === id)) ?? (req && scene.items.find((i) => i.req === req)) ?? (card && scene.items.find((i) => i.card === card && !i.req));
   if (!item && card) {
     const stack = scene.items.find((i) => i.kind === 'stack' && i.stack.includes(card));
     if (!stack) return false;
@@ -1040,6 +1043,7 @@ function search(q, { only = null, limit = 30 } = {}) {
     const exact = r.id === upper;
     if (exact || (upper.length > 2 && r.id.startsWith(upper)) || (words.length && match(r.text))) add(r.id, r.text, `requirement · ${r.id}`, exact ? 0 : 5);
   }
+  if (KIND === 'own') for (const b of data.boards.filter((x) => x.file && here(`product:${x.id}`) && match(`${x.title} ${x.id}`))) add(`product:${b.id}`, b.title, `${KINDS.product} · ${b.file}`, 1);
   if (KIND === 'studio' && !only) for (const i of scene.items) if (match(`${i.face.title} ${i.board?.id ?? ''}`)) add(i.key, i.face.title, KINDS[i.kind], 1);
   return out.sort((a, b) => a.rank - b.rank).slice(0, limit);
 }
@@ -1049,7 +1053,7 @@ function isHere(id) {
   if (!onBoard || onBoard.scene !== scene) {
     const cards = new Set(scene.items.flatMap((i) => (i.stack ?? (i.card && !i.req ? [i.card] : []))));
     const files = new Set([...cards].map((c) => data.cards[c]).filter((c) => c.page).map((c) => c.file));
-    onBoard = { scene, ids: new Set([...cards, ...scene.items.filter((i) => i.req).map((i) => i.req), ...data.features.filter((f) => files.has(f.path)).flatMap((f) => f.requirements.map((r) => r.id))]) };
+    onBoard = { scene, ids: new Set([...cards, ...scene.items.filter((i) => i.board).map(nameOf), ...scene.items.filter((i) => i.req).map((i) => i.req), ...data.features.filter((f) => files.has(f.path)).flatMap((f) => f.requirements.map((r) => r.id))]) };
   }
   return onBoard.ids.has(id);
 }
@@ -1094,7 +1098,8 @@ function addCard(pictures = false) {
   const input = el('input', { type: 'text', 'aria-label': pictures ? 'Find a mockup' : 'Find a card', placeholder: pictures ? 'The name of a mockup or a picture' : 'A title or an id' });
   const listEl = el('ul', { class: 'found' });
   const take = (r) => {
-    const c = data.cards[r.id];
+    const product = data.boards.find((b) => r.id === `product:${b.id}`);
+    const c = data.cards[r.id] ?? (product && { kind: 'product', file: product.file });
     const page = c ?? Object.values(data.cards).find((x) => x.page && data.features.some((f) => f.path === x.file && f.requirements.some((q) => q.id === r.id)));
     const size = c ? sizeOfKind(c.kind) : sizeOfKind('requirement');
     dialog.close();
@@ -1129,8 +1134,7 @@ function askFor({ title, text = '', name = null, label = 'The name of the board'
   if (input) input.select(); else dialog.querySelectorAll('button')[1].focus();
 }
 const makeBoard = async (name, doc) => {
-  if (data.own.some((b) => b.name.toLowerCase() === name.toLowerCase())) throw new Error(`there is a board named ${name} already`);
-  try { await ask(boardUrl(name), { method: 'PUT', body: JSON.stringify({ base: null, doc }) }); } catch (e) { throw e.status === 409 ? new Error(`there is a board named ${name} already`) : e; }
+  try { await ask(boardUrl(name), { method: 'PUT', body: JSON.stringify({ base: null, doc }) }); } catch (e) { throw e.status === 409 && !/already$/.test(e.message) ? new Error(`there is a board named ${name} already`) : e; }
   location.href = addressOf(name);
 };
 const newBoard = () => askFor({ title: 'A new board', name: '', yes: 'Make it', doIt: (name) => makeBoard(name, emptyDoc()) });
@@ -1166,7 +1170,7 @@ const turns = { fail: null, wait: null };
 /** The first line: how many requirements fail and how many things wait, and the way to each. */
 function counts() {
   const boards = KIND === 'studio' ? data.boards : KIND === 'product' ? [boardOf(BOARD)] : [];
-  const cards = KIND === 'own' ? scene.items.flatMap((i) => (i.stack ?? (i.card && !i.req ? [i.card] : []))).map((id) => data.cards[id]) : boards.flatMap(cardsOfBoard);
+  const cards = KIND === 'own' ? scene.items.flatMap((i) => (i.board ? cardsOfBoard(i.board) : (i.stack ?? (i.card && !i.req ? [i.card] : [])).map((id) => data.cards[id]))) : boards.flatMap(cardsOfBoard);
   const failing = new Set([...cards.filter((c) => c.page).flatMap((c) => statusesOf(c.file)), ...scene.items.filter((i) => i.req).map((i) => states?.byReq.get(i.req)).filter(Boolean)].filter((x) => x.state === 'fail').map((x) => x.id)).size;
   const waiting = new Set(waitsOn(cards).map((c) => c.id)).size;
   const f = $('fails');
@@ -1238,7 +1242,7 @@ function tools() {
 }
 const focusName = () => { const n = $('name'); n?.focus(); n?.select(); };
 async function copyLink(item) {
-  const link = new URL(addressOf(BOARD, item.req ?? item.card), location.href).href;
+  const link = new URL(addressOf(BOARD, nameOf(item)), location.href).href;
   try { await navigator.clipboard.writeText(link); say('The link is copied.'); } catch { askFor({ title: 'A link to this card', name: link, label: 'The link', yes: 'Close', doIt: () => {} }); }
 }
 
