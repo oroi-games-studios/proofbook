@@ -146,6 +146,7 @@ header nav { white-space: nowrap; font-size: 13px; }
 #sheet { position: absolute; z-index: 5; background: var(--ground); border: calc(2px * var(--up)) solid var(--ink); border-radius: 16px; box-shadow: 0 10px 40px color-mix(in srgb, var(--ink) 40%, transparent); }
 #sheet > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 24px; height: 100px; }
 #sheet b { font-size: calc(17px * min(var(--up), 3)); line-height: 1.1; }
+dialog h2:focus { outline: none; }
 #sheet .btn { font-size: calc(14px * min(var(--up), 3)); border-width: calc(1px * min(var(--up), 3)); }
 .card.over { z-index: 5; }
 

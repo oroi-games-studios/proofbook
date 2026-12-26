@@ -101,6 +101,49 @@ test('Site.Canvas.Stays: a frame is laid out afresh only when asked, and no othe
   await done(page);
 });
 
+test('Site.Canvas.Stays: a frame laid out afresh keeps every arrow and every field there was, on its cards and around them [PSCANVAS-R17, PSCANVAS-R23]', async () => {
+  const site = await studio();
+  const page = await openBoard(site, '?product=shoplist');
+  await saved(page);
+  await done(page);
+  // An agent has drawn on the board since: arrows between cards, one of them taken out of a stack, and fields of its own.
+  const drawn = readBoardFile(site.root, 'products/shoplist');
+  const node = (id) => drawn.nodes.find((n) => n.id === id);
+  const at = node('site:way');
+  Object.assign(node('SL03X'), { color: '4', mine: { why: ['kept'] } });
+  Object.assign(node('site:what//lists'), { color: '2' });
+  drawn.nodes.push(
+    { id: 'low-one', type: 'file', file: 'questions/shoplist/low/q090-about-90.md', ref: 'shoplist/Q90', x: at.x + 40, y: at.y + at.height - 240, width: 280, height: 200 },
+    { id: 'low-two', type: 'file', file: 'questions/shoplist/low/q091-about-91.md', ref: 'shoplist/Q91', x: at.x + 340, y: at.y + at.height - 240, width: 280, height: 200, color: '5' },
+    { id: 'low-three', type: 'file', file: 'questions/shoplist/low/q092-about-92.md', ref: 'shoplist/Q92', x: at.x + 640, y: at.y + at.height - 240, width: 280, height: 200 },
+    { id: 'past', type: 'file', file: 'questions/shoplist/low/q999-gone.md', ref: 'shoplist/Q999', x: at.x + 940, y: at.y + at.height - 240, width: 280, height: 200 },
+  );
+  drawn.edges.push(
+    { id: 'e1', fromNode: 'SL03X', toNode: 'low-one', label: 'waits for', color: '1' }, { id: 'e2', fromNode: 'SL01X', toNode: 'SL03X', toEnd: 'none' },
+    { id: 'e3', fromNode: 'past', toNode: 'shoplist/Q1' }, { id: 'e4', fromNode: 'site:way/low', toNode: 'site:what' },
+  );
+  fs.writeFileSync(boardFile(site.root, 'products/shoplist'), JSON.stringify(drawn));
+  const again = await openBoard(site, '?product=shoplist');
+  for (const frame of ['what', 'way']) {
+    await again.click('text=Tidy…');
+    await again.click(`dialog button[data-frame=${frame}]`);
+  }
+  assert.deepEqual(covering(await cards(again)), []);
+  const { boxes } = await areas(again);
+  assert.ok(inside(await card(again, 'shoplist/Q90'), boxes['way/low']) && inside(await card(again, 'stack:way/low'), boxes['way/low']), 'a card an arrow ends at lies beside its stack');
+  assert.match((await card(again, 'stack:way/low')).text, /78 cards/, 'and one with nothing on it goes back in');
+  assert.equal((await cards(again)).filter((c) => c.isNew).length, 0, 'nothing is new for having been laid out afresh');
+  await saved(again);
+  await done(again);
+  const now = readBoardFile(site.root, 'products/shoplist');
+  assert.deepEqual(now.edges, drawn.edges, 'every arrow is as it was');
+  for (const e of now.edges) for (const end of [e.fromNode, e.toNode]) assert.ok(now.nodes.some((n) => n.id === end), `${end}, where ${e.id} ends, is there`);
+  const kept = ({ x, y, width, height, ...rest }) => rest;
+  for (const id of ['SL03X', 'SL01X', 'low-one', 'low-two', 'past']) assert.deepEqual(kept(now.nodes.find((n) => n.id === id)), kept(node(id)), `${id} holds what it held`);
+  assert.equal(now.nodes.find((n) => n.id === 'site:what//lists').color, '2');
+  assert.ok(!now.nodes.some((n) => n.id === 'low-three'));
+});
+
 test('Site.Canvas.Stays: a board whose groups grow and grow again has no card over another [PSCANVAS-R16]', async () => {
   const site = await studio();
   const write = writer(site.root);

@@ -38,7 +38,7 @@ let spare = false; // space is held
 const view = { x: 0, y: 0, k: 1 };
 const els = new Map(); // the element of each item
 const looks = new Map(); // each card's place and size on the board, by its element
-const locked = { why: null }; // why this board cannot be changed, if it cannot
+const locked = { why: null, by: null }; // why this board cannot be changed, if it cannot: its file, or the pages
 const editable = () => data.local && !locked.why && KIND !== 'studio';
 
 // ---------- asking the site ----------
@@ -385,9 +385,19 @@ function draw() {
   mark();
 }
 
+/**
+ * Gives a field the words it stands for. What is typed is on the board at once, so a field that says something else
+ * shows what was there before: also the one with the caret in it, or its next letter would bring the old words back.
+ */
+function fill(field, words) {
+  if (field.value === words) return;
+  const [from, to] = [field.selectionStart, field.selectionEnd];
+  field.value = words;
+  if (document.activeElement === field) field.setSelectionRange(from, to);
+}
 function drawNote(e, item) {
   const [text, time] = e.children;
-  if (document.activeElement !== text && text.value !== (item.node.text ?? '')) text.value = item.node.text ?? '';
+  fill(text, item.node.text ?? '');
   const day = item.node.changed ? `changed ${item.node.changed}` : boardChanged ? `not changed since ${boardChanged.slice(0, 10)}` : '';
   time.textContent = day;
 }
@@ -893,18 +903,21 @@ function tidyFrame(id) {
 // ---------- saving ----------
 
 const saver = {
-  base: null, saved: null, byHand: false, busy: false, problem: null, timer: 0, turns: 0,
+  base: null, saved: null, read: false, byHand: false, busy: false, problem: null, timer: 0, since: null, turns: 0,
   dirty() { return this.saved !== journal.now; },
+  /** Saves when there is a pause, and at the latest a second after the first change that is not saved. */
   soon(byHand, after = 350) {
     if (!editable()) return;
     this.byHand ||= byHand;
+    this.since ??= Date.now();
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.save(), after);
+    this.timer = setTimeout(() => this.save(), Math.min(after, Math.max(0, this.since + Math.max(1000, after) - Date.now())));
     status();
   },
   async save(keepalive = false) {
-    if (this.busy || this.asking || !this.dirty()) { status(); return; }
+    if (this.busy || this.asking || locked.why || !this.dirty()) { status(); return; }
     this.busy = true;
+    this.since = null;
     this.turns += 1;
     const doc = journal.now;
     const byHand = this.byHand;
@@ -928,16 +941,22 @@ const saver = {
     let doc = null;
     let why = theirs.error ?? null;
     if (!why && theirs.version) try { doc = docOf(theirs.doc); } catch (e) { why = e.message; }
-    if (!this.byHand && doc) { this.take(theirs, doc); return; }
-    if (!this.byHand && !theirs.version && KIND === 'product') { this.base = null; this.soon(false, 50); return; }
+    if (!this.byHand) {
+      if (doc) this.take(theirs, doc);
+      else if (theirs.version) this.leave(theirs, `its file cannot be read: ${why}`);
+      else if (KIND === 'own') this.leave(theirs, 'its file is gone');
+      else { this.base = null; this.saved = null; this.soon(false, 50); }
+      return;
+    }
     this.asking = true;
     status();
     const mine = journal.now;
-    const done = (then) => () => { dialog.close(); dialog.remove(); this.asking = false; then(); status(); };
+    const done = (then) => () => { this.asking = false; dialog.close(); dialog.remove(); then(); status(); };
     const dialog = el('dialog', { id: 'conflict' },
-      el('h2', {}, 'This board was changed somewhere else'),
+      // The words have the focus, so that what is being typed as this opens answers nothing.
+      el('h2', { tabindex: '-1', autofocus: true }, 'This board was changed somewhere else'),
       el('p', {}, theirs.version
-        ? why ? `Its file has changed since you opened it, and cannot be read as a board: ${why}. Your changes are not saved.` : 'Its file has changed since you opened it, by an agent or in another window. Nothing has been written over. Keep one now; Undo brings back the other.'
+        ? why ? `Its file has changed since you opened it, and cannot be read as a board: ${why}. Your changes are not saved. Keeping yours writes over what the file holds, and that is then gone.` : 'Its file has changed since you opened it, by an agent or in another window. Nothing has been written over. Keep one now; Undo brings back the other.'
         : 'Its file is gone. Your changes are not saved.'),
       el('div', { class: 'row' },
         el('button', { class: 'btn on', id: 'keep-mine', onclick: done(() => {
@@ -947,25 +966,44 @@ const saver = {
           refresh(); this.save();
         }) }, 'Keep mine'),
         el('button', { class: 'btn', id: 'keep-theirs', onclick: done(() => {
-          if (doc) this.take(theirs, doc); else if (!theirs.version && KIND === 'own') location.href = '/canvas/'; else { this.byHand = false; locked.why = `its file cannot be read: ${why}`; }
-          refresh();
+          if (doc) this.take(theirs, doc); else if (!theirs.version && KIND === 'own') { this.byHand = false; location.href = '/canvas/'; } else this.leave(theirs, theirs.version ? `its file cannot be read: ${why}` : 'its file is gone');
         }) }, theirs.version ? "Keep the file's" : 'Leave it gone')));
+    // It goes only when it is answered. A browser closes one on a second Escape whatever is said to the first.
+    dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault(); });
     dialog.addEventListener('cancel', (e) => e.preventDefault());
+    dialog.addEventListener('close', () => { if (this.asking && dialog.isConnected) dialog.showModal(); });
     document.body.append(dialog);
     dialog.showModal();
   },
   /** Takes what the file holds. What was on the board before it is one step back. */
   take(theirs, doc) {
     this.base = theirs.version;
-    journal.change(doc);
+    if (this.read) journal.change(doc); else journal = new Journal(doc);
+    this.read = true;
     this.saved = doc;
     this.byHand = false;
     this.problem = null;
     boardChanged = theirs.changed ?? boardChanged;
+    if (locked.by === 'file') lock(null);
     refresh();
     if (this.dirty()) this.soon(false);
   },
+  /** Leaves the file as it is, since it cannot be read. When it can be again, what it holds is taken. */
+  leave(theirs, why) {
+    this.base = theirs.version ?? null;
+    this.saved = journal.now;
+    this.byHand = false;
+    this.problem = null;
+    lock(why, 'file');
+    refresh();
+  },
 };
+/** Shows that the board cannot be changed, and why; or, with no reason, that it can be again. */
+function lock(why, by = null) {
+  if (locked.why === why) return;
+  Object.assign(locked, { why, by });
+  furnish();
+}
 addEventListener('beforeunload', (e) => { if (data?.local && saver.byHand && saver.dirty()) { saver.save(true); e.preventDefault(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && saver.byHand) saver.save(); });
 
@@ -1176,7 +1214,10 @@ function tools() {
   const item = chosen && scene.byKey.get(chosen);
   const edge = !item && chosen ? journal.now.edges.find((e) => e.id === chosen) : null;
   const sig = JSON.stringify([chosen, item?.kind, Boolean(edge), editable(), movable(item), removable(item)]);
-  if (sig === toolsFor) return;
+  if (sig === toolsFor) {
+    if ($('name')) fill($('name'), (item ? item.node.label : edge.label) ?? '');
+    return;
+  }
   toolsFor = sig;
   const box = $('chosen');
   if (!item && !edge) { box.replaceChildren(); return; }
@@ -1240,6 +1281,7 @@ function furnish() {
     el('div', { id: 'key', 'aria-label': 'What the signs mean' }, ...[['pass', '✓'], ['fail', '✕'], ['not run', '○'], ['no check', '–'], ['unknown', '?']].map(([t, m]) => el('span', {}, el('i', { class: `m ${t.replace(' ', '-')}`, 'aria-hidden': 'true' }, m), t)), ...(data.boards.some((b) => waitsOn(cardsOfBoard(b)).length) ? [el('span', {}, el('span', { class: 'count w' }, 'waits'), 'for you')] : [])),
     el('div', { id: 'away', role: 'status', hidden: true }, el('p', {}, 'No card is in view.'), button('Back to the cards', () => { fit(); viewEl.focus({ preventScroll: true }); })));
   viewEl.tabIndex = -1;
+  toolsFor = null;
   if (!data.local) $('said').append(el('p', { id: 'looking' }, `For looking only. The pages were read on ${new Date(data.readAt).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' })}.`));
   if (data.local && locked.why) $('said').append(el('p', { id: 'locked', role: 'alert', class: 'loud' }, `This board is shown as it is and cannot be changed here: ${locked.why}. Nothing is written over it.`));
   const find = (q) => {
@@ -1439,7 +1481,8 @@ async function readPages(goto = null) {
   resolve = resolver(data);
   faces.clear();
   if (states) states = statesOf(data.features, states);
-  if (KIND === 'product' && !boardOf(BOARD)) { locked.why = 'this product is no longer in the pages'; return; }
+  if (KIND === 'product' && !boardOf(BOARD)) { if (!locked.why) lock('this product is no longer in the pages', 'pages'); return; }
+  if (locked.by === 'pages') lock(null);
   refresh();
   if (goto) go(goto);
 }
@@ -1450,11 +1493,12 @@ async function follow() {
     if (now.version !== data.version && !press) await readPages();
     const mine = turn === saver.turns && !saver.busy && !saver.asking && !press;
     if (mine && data.local && KIND !== 'studio' && now.board !== undefined && now.board !== saver.base && !(now.board === null && saver.base === null)) {
-      if (saver.dirty()) saver.save(); // the save finds out, and asks which to keep
-      else if (now.board === null) { if (KIND === 'own') { locked.why = 'its file is gone'; furnish(); refresh(); } else { saver.base = null; saver.saved = null; saver.soon(false); } } else {
-        const theirs = await ask(boardUrl());
-        if (turn === saver.turns && !saver.dirty() && theirs.version !== saver.base) {
-          try { if (theirs.error) throw new Error(theirs.error); saver.take(theirs, docOf(theirs.doc)); say('The file of this board has changed, and this is what it holds.'); } catch (e) { saver.base = theirs.version; locked.why = `its file cannot be read: ${e.message}`; furnish(); refresh(); }
+      if (saver.dirty() && !locked.why) saver.save(); // the save finds out, and asks which to keep
+      else {
+        const theirs = now.board === null ? { version: null } : await ask(boardUrl());
+        if (turn === saver.turns && (locked.why || !saver.dirty()) && theirs.version !== saver.base) {
+          saver.meet(theirs);
+          if (theirs.version && !locked.why) say('The file of this board has changed, and this is what it holds.');
         }
       }
     }
@@ -1480,9 +1524,9 @@ async function start() {
     try {
       if (theirs.error) throw new Error(theirs.error);
       journal = new Journal(docOf(theirs.doc));
-      saver.saved = journal.now;
-    } catch (e) { locked.why = `its file cannot be read: ${e.message}`; }
-  } else if (theirs?.none) locked.why = theirs.error;
+      Object.assign(saver, { saved: journal.now, read: true });
+    } catch (e) { Object.assign(locked, { why: `its file cannot be read: ${e.message}`, by: 'file' }); }
+  } else if (theirs?.none) Object.assign(locked, { why: theirs.error, by: 'file' }); else saver.read = true;
   furnish();
   build();
   draw();

@@ -98,7 +98,7 @@ const namesOf = (group) => [...(group.under ? [[group.under, PX.under]] : []), [
 
 /** A group's box for these cards, with the room its name needs above it. */
 function groupShape(group, k, cols = null) {
-  const sizes = group.stacked ? [stackSize(k)] : group.sizes;
+  const sizes = group.stacked ? [stackSize(k), ...(group.beside ?? [])] : group.sizes;
   const cell = cellOf(sizes);
   const c = cols ?? columnsFor(sizes.length, cell);
   const names = group.plain ? [] : namesOf(group);
@@ -402,21 +402,33 @@ export function scaleOf(nodes) {
   return all ? Math.min(1, SCREEN.w / all.w, SCREEN.h / all.h) : 1;
 }
 
+/** The fields of a card's node, and of a box's, that say where it lies: what the site writes, and may write anew. */
+const OF_CARD = new Set(['id', 'type', 'file', 'ref', 'x', 'y', 'width', 'height', 'new']);
+const OF_BOX = ['under', 'stack', 'stackSize', 'new'];
+
 /**
  * One frame laid out afresh, and nothing outside it moved: its cards go back into its groups, and the marks of cards
- * that are gone are taken off it. The frame keeps its place and its width, so that it covers no other.
+ * that are gone are taken off it. The frame keeps its place and its width, so that it covers no other. A card stays the
+ * node it was, with every field in it, and only where it lies and how large it is are written anew. One that holds more than its place, such as the
+ * end of an arrow or a field of someone else's, is not put away into a stack, since that would be lost with it.
  */
 export function tidy(board, doc, frameId, help) {
   const frame = board.frames.find((f) => f.id === frameId);
   const old = doc.nodes.find((n) => n.id === site(frameId));
   if (!frame || !old) return doc;
+  const ends = new Set(doc.edges.flatMap((e) => [e.fromNode, e.toNode]));
+  const holdsMore = (n) => ends.has(n.id) || Object.keys(n).some((field) => !OF_CARD.has(field));
   const own = new Set(frame.groups.flatMap((g) => g.cards));
-  const ours = new Set([...help.placed].filter(([id]) => own.has(id)).map(([, n]) => n.id));
-  const kept = doc.nodes.filter((n) => !(isSite(n) && n.id.startsWith(`${site(frameId)}/`)) && !ours.has(n.id) && !(help.isGone(n) && middleIn(rectOf(n), rectOf(old))));
+  const ours = new Map([...help.placed].filter(([id]) => own.has(id)));
+  const ourNodes = new Set([...ours.values()].map((n) => n.id));
+  const isOwnBox = (n) => isSite(n) && n.id.startsWith(`${site(frameId)}/`);
+  const isOver = (n) => help.isGone(n) && !holdsMore(n) && middleIn(rectOf(n), rectOf(old));
+  const kept = doc.nodes.filter((n) => !isOwnBox(n) && !ourNodes.has(n.id) && !isOver(n));
   const k = scaleOf(doc.nodes);
   const sized = frame.groups.map((g) => {
-    const stacked = frameId !== 'what' && g.cards.length > STACK_OVER;
-    return { ...g, plain: g.plain && frame.groups.length === 1, stacked, sizes: g.cards.map(help.sizeOf) };
+    const beside = g.cards.filter((id) => ours.has(id) && holdsMore(ours.get(id)));
+    const stacked = frameId !== 'what' && g.cards.length - beside.length > STACK_OVER;
+    return { ...g, plain: g.plain && frame.groups.length === 1, stacked, holds: new Set(beside), out: stacked ? beside : g.cards.filter((id) => !help.isFixed(id)), beside: beside.map(help.sizeOf), sizes: g.cards.map(help.sizeOf) };
   });
   let laid = null;
   for (let h = 300; !laid; h *= 1.05) {
@@ -426,20 +438,35 @@ export function tidy(board, doc, frameId, help) {
   const others = doc.nodes.filter((n) => isFrame(n) && n.id !== old.id);
   const nodes = kept.map((n) => (n.id === old.id ? { ...n, height: Math.round(Math.max(laid.h, ...others.map((o) => o.height))) } : n));
   const taken = nodes.filter((n) => n.type !== 'group').map(rectOf);
-  nodes.push(...nodesOf(laid, frameId, old));
+  // A box that is laid again is the node it was too, and one an arrow ends at is not taken away.
+  const was = new Map(doc.nodes.filter(isOwnBox).map((n) => [n.id, n]));
+  const boxes = nodesOf(laid, frameId, old).map((n) => ({ ...Object.fromEntries(Object.entries(was.get(n.id) ?? {}).filter(([field]) => !OF_BOX.includes(field))), ...n }));
+  nodes.push(...boxes, ...[...was.values()].filter((n) => ends.has(n.id) && !boxes.some((b) => b.id === n.id)));
   for (const b of laid.boxes) {
-    if (sized.find((g) => g.id === b.group.id).stacked) continue;
+    const g = sized.find((x) => x.id === b.group.id);
     const box = { x: b.x + old.x, y: b.y + old.y, w: b.w, h: b.h };
-    const cards = b.group.cards.filter((id) => !help.isFixed(id));
+    const node = nodes.find((n) => n.id === site(frameId, g.id));
+    let cards = [...g.out];
+    let rest = []; // those with no room find a place as new cards do, beside what is in the way
+    // The first place of a stack's box is the stack's own.
+    if (g.stacked) taken.push(slot(box, b.cell, b.cols, 0));
     for (let i = 0; cards.length; i++) {
       const r = slot(box, b.cell, b.cols, i);
-      if (r.y + r.h > box.y + box.h) break; // the rest find a place as new cards do, beside what is in the way
+      if (r.y + r.h > box.y + box.h && !rest.length) {
+        rest = cards.filter((id) => !g.holds.has(id));
+        cards = cards.filter((id) => g.holds.has(id));
+        if (!cards.length) break;
+      }
       if (taken.some((t) => hit(t, r))) continue;
       const id = cards.shift();
-      nodes.push({ ...help.nodeFor(id), ...round({ ...r, ...help.sizeOf(id) }) });
+      const place = { ...r, ...help.sizeOf(id) };
+      taken.push(place);
+      nodes.push({ ...(ours.get(id) ?? help.nodeFor(id)), ...round(place) });
     }
-    // What had no room is known all the same: it is not new.
-    if (cards.length) nodes[nodes.findIndex((n) => n.id === site(frameId, b.group.id))].stack = cards.map(help.refOf);
+    // What is in a stack, or had no room, is known all the same: only what was new to the board is new still.
+    const inside = g.stacked ? g.cards.filter((id) => !g.out.includes(id) && !help.isFixed(id)) : rest;
+    const news = (was.get(node.id)?.new ?? []).filter((ref) => inside.some((id) => help.refOf(id) === ref));
+    if (inside.length) Object.assign(node, { stack: inside.map(help.refOf), ...(news.length ? { new: news } : {}), ...(g.stacked ? { stackSize: [b.cell.w, b.cell.h].map(Math.round) } : {}) });
   }
   return { ...doc, nodes };
 }

@@ -250,3 +250,128 @@ test('Site.Canvas.KeepsBoth: a board whose file is deleted meanwhile is not lost
   await drag(page, await pointOn(page, 'b'), { x: 900, y: 700 });
   await done(page);
 });
+
+/** The words of a note as its field shows them. */
+const wordsIn = (page, key) => page.inputValue(`.card[data-key="${key}"] textarea`);
+const NOTED = { nodes: [node('n', { type: 'text', text: 'buy milk' }), node('f', { type: 'group', label: 'Week one' }, 0, 700)], edges: [] };
+
+test('Site.Canvas.KeepsBoth: what goes on without a pause is saved while it goes on [PSCANVAS-R24]', async () => {
+  const site = await studio({ make: (root) => put(root, 'Mine', NOTED) });
+  const page = await openBoard(site, '?board=Mine');
+  const x = () => readBoardFile(site.root, 'Mine').nodes[0].x;
+  await press(page, 'n');
+  // A key held down: the browser says it again and again, with never a pause as long as a save waits for.
+  let held = true;
+  const holding = (async () => { while (held) { await page.keyboard.down('ArrowRight'); await page.waitForTimeout(60); } await page.keyboard.up('ArrowRight'); })();
+  const from = Date.now();
+  await until(x, (v) => v > 0, 'it is saved while the key is down', 2000);
+  assert.ok(Date.now() - from < 2000);
+  held = false;
+  await holding;
+  await page.dblclick('.card[data-key="n"]');
+  const start = Date.now();
+  let typed = 0;
+  while (Date.now() - start < 1900) { await page.keyboard.type('a'); typed += 1; await page.waitForTimeout(50); }
+  assert.match(readBoardFile(site.root, 'Mine').nodes[0].text, /a{6}/, `after two seconds of typing ${typed} letters, some are in the file`);
+  await done(page);
+});
+
+test('Site.Canvas.KeepsBoth: a note that is changed in the file while the caret is in it shows what the file says [PSCANVAS-R25]', async () => {
+  const site = await studio({ make: (root) => put(root, 'Mine', NOTED) });
+  const page = await openBoard(site, '?board=Mine');
+  await page.dblclick('.card[data-key="n"]');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('!');
+  await saved(page);
+  const agent = readBoardFile(site.root, 'Mine');
+  agent.nodes[0].text = 'buy milk! And from the agent: bread';
+  agent.nodes[1].label = 'Week two';
+  put(site.root, 'Mine', agent);
+  await until(() => wordsIn(page, 'n'), (t) => t === agent.nodes[0].text, "the agent's words are in the field");
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(', and eggs');
+  await saved(page);
+  assert.equal(readBoardFile(site.root, 'Mine').nodes[0].text, 'buy milk! And from the agent: bread, and eggs', 'the next letter follows them, and writes over none');
+  // The same for the name of a frame, and for what undo brings back.
+  await page.keyboard.press('Escape');
+  await page.focus('.frame.own');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue('#name'), 'Week two');
+  await page.fill('#name', 'Week three');
+  await page.click('#undo');
+  assert.equal(await page.inputValue('#name'), 'Week two');
+  await page.click('#redo');
+  await saved(page);
+  const more = readBoardFile(site.root, 'Mine');
+  more.nodes[1].label = 'Week nine';
+  put(site.root, 'Mine', more);
+  await until(() => page.inputValue('#name'), (t) => t === 'Week nine', 'the name in the file is in the field');
+  await done(page);
+});
+
+test('Site.Canvas.KeepsBoth: what is being typed as the question comes up does not answer it [PSCANVAS-R25]', async () => {
+  const site = await studio({ make: (root) => put(root, 'Mine', NOTED) });
+  const page = await openBoard(site, '?board=Mine');
+  let down = true;
+  await page.route('**/canvas/board.json*', (route) => (down && route.request().method() === 'PUT' ? route.abort() : route.continue()));
+  await page.dblclick('.card[data-key="n"]');
+  await page.keyboard.type('and ');
+  const agent = structuredClone(NOTED);
+  agent.nodes[0].text = 'the agent was here';
+  put(site.root, 'Mine', agent);
+  down = false;
+  await page.waitForSelector('#conflict');
+  for (const key of ['e', 'g', 'Space', 'g', 'Enter', 's', 'Escape', 'Escape']) await page.keyboard.press(key);
+  assert.equal(await page.locator('#conflict').count(), 1, 'it is still asked');
+  assert.deepEqual(readBoardFile(site.root, 'Mine'), agent);
+  // It is answered by keyboard all the same, once one goes to an answer.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#conflict', { state: 'detached' });
+  assert.deepEqual(readBoardFile(site.root, 'Mine'), agent);
+  await done(page);
+});
+
+test('Site.Canvas.KeepsBoth: a file that cannot be read meanwhile is asked about once, left alone, and taken when it is mended [PSCANVAS-R25]', async () => {
+  const site = await studio({ make: (root) => put(root, 'Mine', MINE) });
+  const page = await openBoard(site, '?board=Mine');
+  let down = true;
+  await page.route('**/canvas/board.json*', (route) => (down && route.request().method() === 'PUT' ? route.abort() : route.continue()));
+  await press(page, 'a');
+  await page.keyboard.press('ArrowRight');
+  const broken = '{ "nodes": [ { "id": "a", ';
+  fs.writeFileSync(boardFile(site.root, 'Mine'), broken);
+  down = false;
+  await page.waitForSelector('#conflict');
+  assert.match(await page.textContent('#conflict'), /cannot be read as a board.*writes over what the file holds/s);
+  await page.click('#keep-theirs');
+  await page.waitForSelector('#locked');
+  await page.waitForTimeout(2500);
+  assert.equal(await page.locator('#conflict').count(), 0, 'it is not asked again');
+  assert.equal(fs.readFileSync(boardFile(site.root, 'Mine'), 'utf8'), broken);
+  // The agent finishes what it was writing.
+  const agent = structuredClone(MINE);
+  agent.nodes[1].x = 900;
+  put(site.root, 'Mine', agent);
+  await until(() => place(page, 'b'), (p) => p[0] === 900, 'what the file says is on the board');
+  assert.equal(await page.locator('#locked').count(), 0);
+  await press(page, 'a');
+  await page.keyboard.press('ArrowRight');
+  await until(() => readBoardFile(site.root, 'Mine').nodes[0].x, (v) => v === 20, 'and the board can be changed again');
+  await done(page);
+
+  // Broken before it is opened, the same: and there is no step back to a board with nothing on it.
+  fs.writeFileSync(boardFile(site.root, 'Mine'), broken);
+  const later = await openBoard(site, '?board=Mine');
+  await later.waitForSelector('#locked');
+  put(site.root, 'Mine', agent);
+  await until(async () => (await cards(later)).length, (n) => n === agent.nodes.length, 'it is there without being opened again');
+  assert.ok(await later.locator('#undo').isDisabled());
+  // And one that is taken away and put back.
+  fs.rmSync(boardFile(site.root, 'Mine'));
+  await until(() => later.textContent('#locked').catch(() => ''), (t) => /its file is gone/.test(t), 'it says that the file is gone');
+  put(site.root, 'Mine', agent);
+  await later.waitForSelector('#locked', { state: 'detached' });
+  await done(later);
+});

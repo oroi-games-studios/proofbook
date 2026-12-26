@@ -98,13 +98,15 @@ export function copyOf({ doc, frames, boxes, stacks }) {
  * Every change since the board was opened, to be undone and done again. A change made by the site itself, such as a
  * place for a new card, is no step of its own: `amend` makes it in every state there is to go back to.
  */
+const PAUSE = 1500;
 export class Journal {
-  constructor(doc) { this.now = doc; this.past = []; this.future = []; this.merging = null; }
-  /** `merge` names a change that goes on, such as typing in one note: it stays one step. */
-  change(doc, merge = null) {
+  constructor(doc) { this.now = doc; this.past = []; this.future = []; this.merging = null; this.at = 0; }
+  /** `merge` names a change that goes on, such as typing in one note: it stays one step until there is a pause. */
+  change(doc, merge = null, at = Date.now()) {
     if (doc === this.now) return false;
-    if (!merge || merge !== this.merging) this.past.push(this.now);
+    if (!merge || merge !== this.merging || at - this.at > PAUSE) this.past.push(this.now);
     this.merging = merge;
+    this.at = at;
     this.now = doc;
     this.future = [];
     return true;

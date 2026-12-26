@@ -113,6 +113,23 @@ test('Site.Canvas.OwnBoard: a board is made and filled, every change is undone a
   await done(page);
 });
 
+test('Site.Canvas.OwnBoard: two moves of one card with a pause between them are two steps to undo [PSCANVAS-R21]', async () => {
+  const site = await studio();
+  const page = await openBoard(site, '?product=bell');
+  const x = async () => (await card(page, 'BELL1')).x;
+  const first = await x();
+  await press(page, 'BELL1');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(1700);
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+  assert.equal(await x(), first + 100);
+  await page.keyboard.press('Control+KeyZ');
+  assert.equal(await x(), first + 60, 'the second is undone, and the first is not');
+  await page.keyboard.press('Control+KeyZ');
+  assert.equal(await x(), first);
+  await done(page);
+});
+
 test('Site.Canvas.OwnBoard: a copy of a product\'s board has its frames and cards where they lie, and is a board of its own [PSCANVAS-R18]', async () => {
   const site = await studio();
   const page = await openBoard(site, '?product=shoplist');
