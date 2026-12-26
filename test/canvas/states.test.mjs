@@ -157,6 +157,9 @@ test('Site.Canvas.Distances: a card shows more the closer it is, the failing fir
   await page.keyboard.press('Shift+Digit1');
   await until(() => page.evaluate(() => document.getElementById('world').className), (d) => d === 'far', 'far away');
   assert.deepEqual(await face(page, 'SL05X'), { title: ['List feature 5'], goal: [], sum: ['✓2', '✕1'], marks: [], rows: [], more: [] });
+  // The signs of every card lie whole on it, also under a long name.
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.card .sum')].filter((s) => Math.max(...[...s.children].map((x) => x.getBoundingClientRect().bottom)) > s.closest('.card').getBoundingClientRect().bottom - 1).map((s) => s.closest('.card').getAttribute('aria-label')));
+  assert.deepEqual(cut, [], 'no count is cut by the edge of its card');
   // Even a card with a mark for each of its thirteen requirements holds them all, and none is cut off.
   await goTo(page, 'SL30X');
   await page.keyboard.press('Minus'); await page.keyboard.press('Minus'); await page.keyboard.press('Minus');

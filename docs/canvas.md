@@ -55,7 +55,8 @@ to each in turn. When some of the results cannot be read, the count says *At lea
 
 A card keeps its place when its page changes, takes another name, or gets new neighbours. A new page takes a free place
 and is marked *new* until you choose it. *Tidy* lays one frame out afresh. It changes only where the cards lie: every
-note and arrow stays, and a card with an arrow to it stays out of the stack.
+note and arrow stays, and a card with an arrow to it stays out of the stack. The frame stays where it is. It takes the
+shape that shows the whole board largest, and no other frame moves for it.
 
 ## What is on the way
 

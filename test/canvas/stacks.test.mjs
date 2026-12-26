@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { page as pageOf, questionFile, writer } from './studio.mjs';
-import { areas, card, cards, cover, covering, done, drag, inside, openBoard, pointOn, saved, settle, studio, until } from './browser.mjs';
+import { areas, card, cards, cover, covering, done, drag, inside, openBoard, pointOn, saved, settle, studio, until, view } from './browser.mjs';
 
 const places = (list) => Object.fromEntries(list.filter((c) => !c.over).map((c) => [c.key, [c.x, c.y, c.w, c.h]]));
 const stacks = async (page) => Object.fromEntries((await cards(page)).filter((c) => c.kind === 'stack').map((c) => [c.key.replace('stack:', ''), c.text]));
@@ -117,25 +117,82 @@ function makeAlmanac(root) {
   });
 }
 
+/** With the whole board in view, every name on it can be read, is whole and in view, and covers no other, nor a card. */
+async function readable(page, board, { least = 5, clearOfCards = true } = {}) {
+  await page.keyboard.press('Shift+Digit1');
+  await page.waitForTimeout(100);
+  const all = await names(page);
+  assert.ok(all.length >= least, `${board}: ${all.length} names`);
+  for (const n of all) {
+    assert.ok(n.px >= 12, `${board}: ${n.text} is ${n.px.toFixed(1)} px`);
+    assert.ok(!n.cut, `${board}: ${n.text} is not cut off`);
+    for (const r of n.lines) assert.ok(r.x >= 0 && r.y >= 56 && r.x + r.w <= 1920 && r.y + r.h <= 1080, `${board}: ${n.text} is in view`);
+  }
+  const pairs = all.flatMap((a, i) => all.slice(i + 1).filter((b) => a.lines.some((x) => b.lines.some((y) => cover(x, y, 0.5)))).map((b) => `${a.text} and ${b.text}`));
+  assert.deepEqual(pairs, [], `${board}: no name covers another`);
+  if (!clearOfCards) return;
+  const faces = await page.evaluate(() => [...document.querySelectorAll('.card')].map((e) => { const r = e.getBoundingClientRect(); return { key: e.dataset.key, x: r.x, y: r.y, w: r.width, h: r.height }; }));
+  const under = all.filter((n) => n.what !== 'stack').flatMap((n) => faces.filter((f) => n.lines.some((l) => cover(l, f, 0.5))).map((f) => `${n.text} and ${f.key}`));
+  assert.deepEqual(under, [], `${board}: no name lies over a card`);
+}
+
 test('Site.Canvas.Readable: with a whole board in view at 1920 by 1080, every name is 12 px or more and covers nothing [PSCANVAS-R7]', async () => {
   const site = await studio({ make: makeAlmanac });
   const least = { shoplist: 5 + 20 + 7, almanac: 5 + 5 * 4 + 20 };
   for (const product of ['shoplist', 'almanac', 'bell', 'lamp', 'studio']) {
     const page = await openBoard(site, `?product=${product}`);
-    await page.keyboard.press('Shift+Digit1');
-    await page.waitForTimeout(100);
-    const all = await names(page);
-    assert.ok(all.length >= (least[product] ?? 5), `${product}: ${all.length} names`);
-    for (const n of all) {
-      assert.ok(n.px >= 12, `${product}: ${n.text} is ${n.px.toFixed(1)} px`);
-      assert.ok(!n.cut, `${product}: ${n.text} is not cut off`);
-      for (const r of n.lines) assert.ok(r.x >= 0 && r.y >= 56 && r.x + r.w <= 1920 && r.y + r.h <= 1080, `${product}: ${n.text} is in view`);
+    await readable(page, product, { least: least[product] });
+    // A smaller board is seen whole from closer. A stack is drawn in another way there, and its name is as readable.
+    await page.mouse.move(960, 500);
+    await page.keyboard.down('Control');
+    for (let i = 0; i < 90 && await page.evaluate(() => document.getElementById('world').className) === 'far'; i++) { await page.mouse.wheel(0, -2); await settle(page); }
+    await page.keyboard.up('Control');
+    for (const n of (await names(page)).filter((x) => x.what === 'stack')) assert.ok(n.px >= 12, `${product}, closer: ${n.text} is ${n.px.toFixed(1)} px`);
+    await done(page);
+  }
+});
+
+/** More pages than there were: 15 in one section, 15 in none, and one more of each thing on the way. */
+function grow(root, product, section) {
+  const write = writer(root);
+  for (let i = 1; i <= 30; i++) write(`products/${product}/grown-${i}.md`, pageOf({ title: `Grown page ${i}`, goal: 'It came later.', key: `${product.slice(0, 2).toUpperCase()}GR${i}X`, front: { consumers: '[planner]', section: i > 15 ? section : undefined }, reqs: [['It is there.', 'unit test', `Grown.Page${i}`]] }));
+  write(`proposals/${product}/grown.md`, '---\ntitle: A proposal that came later\n---\n\nText.\n');
+  write(`research/${product}/grown.md`, '---\ntitle: A note that came later\n---\n\nText.\n');
+  write(`questions/${product}/critical/q301-later.md`, questionFile(301, 'What came later?', { impact: 'critical' }));
+}
+const tidy = async (page, frame) => {
+  await page.click('text=Tidy…');
+  await page.click(`dialog button[data-frame=${frame}]`);
+  await saved(page);
+};
+
+test('Site.Canvas.Readable: the names stay as readable on a board that has grown, and when a frame of it is laid out afresh [PSCANVAS-R7, PSCANVAS-R17]', async () => {
+  const site = await studio({
+    make(root) {
+      makeAlmanac(root);
+      writer(root)('products/lamp/shine.md', pageOf({ title: 'Shine', goal: 'It is light.', key: 'SHINE', front: { consumers: '[planner]' }, reqs: [['It shines.', 'unit test', 'Lamp.Shine']] }));
+    },
+  });
+  for (const [product, section] of [['shoplist', 'lists'], ['almanac', 'read'], ['lamp', undefined]]) {
+    const first = await openBoard(site, `?product=${product}`);
+    await saved(first);
+    await done(first);
+    grow(site.root, product, section);
+    const page = await openBoard(site, `?product=${product}`);
+    await until(() => card(page, `${product.slice(0, 2).toUpperCase()}GR30X`), Boolean, 'the new pages are on the board');
+    await saved(page);
+    // The lamp had one page and has 31: its board is high and narrow, and a name of a frame that is not laid out afresh
+    // yet may touch the first card under it.
+    const clearOfCards = product !== 'lamp';
+    await readable(page, `${product}, grown`, { clearOfCards });
+    assert.ok((await view(page)).k > 0.15, `${product} has not grown into one long column`);
+    assert.deepEqual(covering(await cards(page)), []);
+    for (const frame of ['what', 'way', 'know']) {
+      await tidy(page, frame);
+      await readable(page, `${product}, with ${frame} laid out afresh`, { clearOfCards });
+      assert.deepEqual(covering(await cards(page)), []);
     }
-    const pairs = all.flatMap((a, i) => all.slice(i + 1).filter((b) => a.lines.some((x) => b.lines.some((y) => cover(x, y, 0.5)))).map((b) => `${a.text} and ${b.text}`));
-    assert.deepEqual(pairs, [], `${product}: no name covers another`);
-    const faces = await page.evaluate(() => [...document.querySelectorAll('.card')].map((e) => { const r = e.getBoundingClientRect(); return { key: e.dataset.key, x: r.x, y: r.y, w: r.width, h: r.height }; }));
-    const under = all.filter((n) => n.what !== 'stack').flatMap((n) => faces.filter((f) => n.lines.some((l) => cover(l, f, 0.5))).map((f) => `${n.text} and ${f.key}`));
-    assert.deepEqual(under, [], `${product}: no name lies over a card`);
+    await readable(page, `${product}, all laid out afresh`);
     await done(page);
   }
 });

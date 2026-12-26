@@ -15,6 +15,8 @@ const SCREEN = { w: 1640, h: 750 };
 /** The size of each name on that screen, in pixels. */
 export const PX = { frame: 18, group: 14, under: 12.5 };
 export const LINE = 1.15;
+/** A board grows, and is then seen smaller. What cannot be drawn over its own box, as a group's name can, has room for it. */
+const HEAD = 1.3;
 
 /** How large each kind of card is. A size never depends on the distance, so coming closer moves nothing. */
 export function sizeOfKind(kind) {
@@ -30,7 +32,7 @@ export function sizeOfKind(kind) {
  */
 export function stackSize(k) {
   const least = sizeOfKind('stack');
-  return { w: Math.round(Math.max(least.w, 74 / k + 30)), h: Math.round(Math.max(least.h, STACK.fixed + STACK.lines / k)) };
+  return { w: Math.round(Math.max(least.w, (74 * HEAD) / k + 30)), h: Math.round(Math.max(least.h, STACK.fixed + (STACK.lines * HEAD) / k)) };
 }
 /** The height of a stack: its edges, and two lines of its name over two of its counts. */
 const STACK = { fixed: 40, lines: 2 * 12.5 * 1.1 + 2 * 12 * 1.35 };
@@ -96,13 +98,18 @@ const cellOf = (sizes) => ({ w: Math.max(...sizes.map((s) => s.w)), h: Math.max(
 const bandFor = (names, w, k) => (names.reduce((sum, [text, px]) => sum + linesOf(text, px / k, w) * px, 0) * LINE + 6) / k;
 const namesOf = (group) => [...(group.under ? [[group.under, PX.under]] : []), [group.title, PX.group]];
 
-/** A group's box for these cards, with the room its name needs above it. */
+/**
+ * A group's box for these cards, with the room its name needs above it. `room` is the width there is for it, where that
+ * is given, and `lean` how much wider or narrower than square it is made.
+ */
 function groupShape(group, k, cols = null) {
+  const { room = Infinity, lean = 1 } = group;
   const sizes = group.stacked ? [stackSize(k), ...(group.beside ?? [])] : group.sizes;
   const cell = cellOf(sizes);
-  const c = cols ?? columnsFor(sizes.length, cell);
+  const inRoom = Math.max(1, Math.floor((room - 2 * PAD + GAP) / (cell.w + GAP)));
+  const c = cols ?? Math.max(1, Math.min(inRoom, sizes.length, Math.round(columnsFor(sizes.length, cell) * lean)));
   const names = group.plain ? [] : namesOf(group);
-  const w = Math.max(span(c, cell.w), ...names.map(([text, px]) => widthFor(text, px / k, 2)));
+  const w = Math.max(span(c, cell.w), ...names.map(([text, px]) => Math.min(room, widthFor(text, px / k, 2))));
   return { w, h: span(Math.ceil(sizes.length / c), cell.h), band: names.length ? bandFor(names, w, k) : 0, cell, cols: c };
 }
 /** The n-th place in a box. */
@@ -143,6 +150,9 @@ function unitsOf(groups) {
 }
 const top = (band) => Math.max(band, PAD);
 
+/** What a young product has little of and an old one much is given two cards' width, or it would grow into one long column. */
+const ROOM = { what: span(2, 320) + 2 * PAD, know: span(2, 280) + 2 * PAD };
+
 /** A frame's groups in a height: {boxes, blocks} with each its place in the frame, and the frame's width and height. */
 function layFrame(frame, k, height) {
   const units = unitsOf(frame.groups).map((u) => {
@@ -150,9 +160,9 @@ function layFrame(frame, k, height) {
     const groups = u.groups.map((g) => ({ ...g, under: null }));
     const shapes = groups.map((g) => groupShape(g, k));
     const name = widthFor(u.under, PX.group / k, 2);
-    const p = pack(shapes.map((s) => ({ w: s.w, h: top(s.band) + s.h })), height - 2 * PAD - (PX.group * LINE + 6) / k);
+    const p = pack(shapes.map((s) => ({ w: s.w, h: top(s.band) + s.h })), height - 2 * PAD - HEAD * (PX.group * LINE + 6) / k);
     const w = Math.max(p.w + 2 * PAD, name);
-    return { w, h: p.h + PAD, band: bandFor([[u.under, PX.group]], w, k), under: u.under, inner: shapes.map((s, i) => ({ ...s, group: groups[i], x: p.put[i].x + PAD, y: p.put[i].y + top(s.band) })) };
+    return { w, h: p.h + PAD, band: bandFor([[u.under, PX.group]], w, k / HEAD), under: u.under, inner: shapes.map((s, i) => ({ ...s, group: groups[i], x: p.put[i].x + PAD, y: p.put[i].y + top(s.band) })) };
   });
   const p = pack(units.map((u) => ({ w: u.w, h: top(u.band) + u.h })), height - PAD);
   const boxes = [];
@@ -163,8 +173,11 @@ function layFrame(frame, k, height) {
     blocks.push({ under: u.under, ...at });
     for (const s of u.inner) boxes.push({ group: s.group, cell: s.cell, cols: s.cols, x: at.x + s.x, y: at.y + s.y, w: s.w, h: s.h, band: s.band });
   });
-  return { boxes, blocks, inner: p.w + 2 * PAD, w: Math.max(p.w + 2 * PAD, widthFor(frame.title, PX.frame / k, 2), span(1, 280)), h: p.h + PAD };
+  return { boxes, blocks, inner: p.w + 2 * PAD, w: Math.max(p.w + 2 * PAD, widthFor(frame.title, PX.frame / k, 2), ROOM[frame.id] ?? span(1, 280)), h: p.h + PAD };
 }
+
+/** The least height worth trying for these groups: that of the highest one. In less they would lie in one long row. */
+const leastHeight = (groups, k) => Math.max(300, ...groups.map((g) => { const s = groupShape({ ...g, under: null }, k); return s.h + top(s.band) + PAD; }));
 
 /** The frames in rows, at the height that shows the board largest; `rows` is how many rows may be tried. */
 function layBoard(frames, rows) {
@@ -187,7 +200,7 @@ function layBoard(frames, rows) {
     return { out, w: width, h: tall, k: Math.min(1, SCREEN.w / width, SCREEN.h / tall) };
   };
   const best = (k) => {
-    const least = Math.max(300, ...frames.flatMap((f) => f.groups.map((g) => { const s = groupShape({ ...g, under: null }, k); return s.h + top(s.band) + PAD; })));
+    const least = leastHeight(frames.flatMap((f) => f.groups), k);
     let found = null;
     for (let r = 1; r <= rows; r++) {
       let worse = 0;
@@ -198,7 +211,10 @@ function layBoard(frames, rows) {
     }
     return found;
   };
-  // The room for the names depends on how large the board is seen, and that on the room: a few turns settle it.
+  return settled(best);
+}
+/** The room for the names depends on how large the board is seen, and that on the room: a few turns settle it. */
+function settled(best) {
   let k = 0.5;
   let found = best(k);
   for (let turn = 0; turn < 10 && !(found.k >= k && found.k < k * 1.04); turn++) { k = Math.min(1, found.k < k ? found.k * 0.995 : (k + found.k) / 2); found = best(k); }
@@ -325,39 +341,64 @@ export function settle(board, doc, help, { rows = 1 } = {}) {
     }
     return roomFor(g, want, 1);
   };
-  /** A free place for one more of a group's cards; the group's box is made larger, or it is given another. */
+  /**
+   * A free place for one more of a group's cards. With none left in its box, the box is made larger, or the group is
+   * given another where that leaves the frame lower by more than a row, since a taller board is seen smaller.
+   */
   const roomFor = (g, cell, waiting) => {
     for (const box of boxesOf(g)) { const r = freeIn(box, cell); if (r) return r; }
+    const row = cell.h + GAP;
+    const foot = (bottom) => { const f = node(site(g.frame)); return Math.max(f.y + f.height, bottom + PAD); };
+    let larger = null;
     for (const box of boxesOf(g)) {
-      const taller = { ...box, height: box.height + cell.h + GAP };
+      const taller = { ...box, height: box.height + row };
       const holder = holderOf(box, g);
       const clear = !nodes.some((n) => (isBox(n) || (isBlock(n) && n.id !== holder.id)) && n.id !== box.id && hit(withBand(n), withBand(taller)));
       const r = clear && within(box, node(site(g.frame))) && canReach(holder, taller.y + taller.height) && freeIn(taller, cell);
-      if (r) { put(taller); reach(holder, taller.y + taller.height); return r; }
+      if (!r) continue;
+      const cols = Math.max(1, Math.floor((box.width - 2 * PAD + GAP) / (cell.w + GAP)));
+      larger = { foot: foot(box.y + box.height + Math.ceil(waiting / cols) * row), make() { put(taller); reach(holder, taller.y + taller.height); return r; } };
+      break;
     }
+    const other = anotherBox(g, cell, waiting, foot);
+    return (!larger || (other && other.foot + row < larger.foot) ? other : larger)?.make() ?? null;
+  };
+  /** Where another box for a group's cards would lie: {foot, make}, with how low its frame then reaches. */
+  const anotherBox = (g, cell, waiting, foot) => {
     const k = scaleOf(nodes);
     for (const c of [blockOf(g), node(site(g.frame))].filter(Boolean)) {
       const names = { ...g, plain: false, stacked: false, under: isBlock(c) ? null : g.under, sizes: Array(waiting).fill(cell) };
       const most = Math.max(1, Math.floor((c.width - 4 * PAD + GAP) / (cell.w + GAP)));
-      const shape = groupShape(names, k, Math.min(most, columnsFor(waiting, cell)));
-      const w = Math.min(shape.w, Math.max(c.width - 2 * PAD, span(1, cell.w)));
-      const band = bandFor(namesOf(names), w, k);
-      const whole = { w, h: shape.h + band };
+      const shapeOf = (cols) => {
+        const shape = groupShape(names, k, Math.min(most, cols));
+        const w = Math.min(shape.w, Math.max(c.width - 2 * PAD, span(1, cell.w)));
+        const band = bandFor(namesOf(names), w, k);
+        return { w, band, box: shape.h, h: shape.h + band };
+      };
       const blocks = [...nodes.filter((n) => (isBox(n) || isBlock(n)) && n.id !== c.id).map(withBand), ...taken];
       let at = null;
-      for (let y = c.y; !at && y + whole.h + PAD <= c.y + c.height; y += 30) for (let x = c.x + PAD; !at && x + w + PAD <= c.x + c.width; x += 30) if (!blocks.some((b) => hit(b, { x, y, ...whole }, GAP / 2))) at = { x, y };
+      let whole = null;
+      for (const cols of new Set([columnsFor(waiting, cell), waiting, 1])) {
+        whole = shapeOf(cols);
+        for (let y = c.y; !at && y + whole.h + PAD <= c.y + c.height; y += 30) for (let x = c.x + PAD; !at && x + whole.w + PAD <= c.x + c.width; x += 30) if (!blocks.some((b) => hit(b, { x, y, w: whole.w, h: whole.h }, GAP / 2))) at = { x, y };
+        if (at) break;
+      }
       if (!at) {
-        // Beneath the lowest thing in it.
+        // Beneath the lowest thing in it, in as few rows as it is wide enough for.
+        whole = shapeOf(waiting);
         const over = blocks.filter((b) => b.x < c.x + c.width && c.x < b.x + b.w && b.y < c.y + c.height && b.y + b.h > c.y).map((b) => b.y + b.h);
         at = { x: c.x + PAD, y: Math.max(c.y, ...over) + GAP / 2 };
         if (!canReach(c, at.y + whole.h)) continue;
       }
-      let n = 1;
-      const id = () => `${site(g.frame, g.id)}${n > 1 ? `+${n}` : ''}`;
-      while (node(id())) n += 1;
-      const box = put(boxNode(id(), g.title, { x: at.x, y: at.y + band, w, h: shape.h, band }, names.under ? { under: names.under } : {}));
-      reach(c, box.y + box.height);
-      return freeIn(box, cell) ?? slot(rectOf(box), cell, 1, 0);
+      const make = () => {
+        let n = 1;
+        const id = () => `${site(g.frame, g.id)}${n > 1 ? `+${n}` : ''}`;
+        while (node(id())) n += 1;
+        const box = put(boxNode(id(), g.title, { x: at.x, y: at.y + whole.band, w: whole.w, h: whole.box, band: whole.band }, names.under ? { under: names.under } : {}));
+        reach(c, box.y + box.height);
+        return freeIn(box, cell) ?? slot(rectOf(box), cell, 1, 0);
+      };
+      return { foot: foot(at.y + whole.h), make };
     }
     return null;
   };
@@ -408,9 +449,10 @@ const OF_BOX = ['under', 'stack', 'stackSize', 'new'];
 
 /**
  * One frame laid out afresh, and nothing outside it moved: its cards go back into its groups, and the marks of cards
- * that are gone are taken off it. The frame keeps its place and its width, so that it covers no other. A card stays the
- * node it was, with every field in it, and only where it lies and how large it is are written anew. One that holds more than its place, such as the
- * end of an arrow or a field of someone else's, is not put away into a stack, since that would be lost with it.
+ * that are gone are taken off it. The frame keeps its place, and is made no wider than leaves the next one free. A card
+ * stays the node it was, with every field in it, and only where it lies and how large it is are written anew. One that
+ * holds more than its place, such as the end of an arrow or a field of someone else's, is not put away into a stack,
+ * since that would be lost with it.
  */
 export function tidy(board, doc, frameId, help) {
   const frame = board.frames.find((f) => f.id === frameId);
@@ -424,19 +466,36 @@ export function tidy(board, doc, frameId, help) {
   const isOwnBox = (n) => isSite(n) && n.id.startsWith(`${site(frameId)}/`);
   const isOver = (n) => help.isGone(n) && !holdsMore(n) && middleIn(rectOf(n), rectOf(old));
   const kept = doc.nodes.filter((n) => !isOwnBox(n) && !ourNodes.has(n.id) && !isOver(n));
-  const k = scaleOf(doc.nodes);
   const sized = frame.groups.map((g) => {
     const beside = g.cards.filter((id) => ours.has(id) && holdsMore(ours.get(id)));
     const stacked = frameId !== 'what' && g.cards.length - beside.length > STACK_OVER;
     return { ...g, plain: g.plain && frame.groups.length === 1, stacked, holds: new Set(beside), out: stacked ? beside : g.cards.filter((id) => !help.isFixed(id)), beside: beside.map(help.sizeOf), sizes: g.cards.map(help.sizeOf) };
   });
-  let laid = null;
-  for (let h = 300; !laid; h *= 1.05) {
-    const l = layFrame({ ...frame, groups: sized }, k, h);
-    if (l.inner <= old.width + 1 || h > 80_000) laid = l;
-  }
-  const others = doc.nodes.filter((n) => isFrame(n) && n.id !== old.id);
-  const nodes = kept.map((n) => (n.id === old.id ? { ...n, height: Math.round(Math.max(laid.h, ...others.map((o) => o.height))) } : n));
+  // It is given the shape that shows the board largest: as wide as it was, or wider as far as what lies to its right,
+  // and with nothing there as wide as it needs. How large the board is seen says how much room the names need, and that
+  // how large it is seen: so what is laid is what holds true of itself. Only the frames count for it, since a card that
+  // lies far out would make a frame as large as the way to it.
+  const others = kept.filter((n) => isFrame(n) && n.id !== old.id);
+  const right = Math.min(...kept.map(rectOf).filter((r) => r.x >= old.x + old.width && r.y < old.y + old.height && r.y + r.h > old.y).map((r) => r.x));
+  const widest = Math.max(old.width, right - FRAME_GAP / 2 - old.x);
+  const wide = (l) => (right === Infinity ? l.w : Math.max(old.width, l.inner));
+  const seenAt = (l) => { const all = around([...others.map(rectOf), { x: old.x, y: old.y, w: wide(l), h: l.h }]); return Math.min(1, SCREEN.w / all.w, SCREEN.h / all.h); };
+  const best = (k) => {
+    let found = null;
+    for (const lean of [1, 0.5, 2, 4]) {
+      const groups = sized.map((g) => ({ ...g, lean, room: widest - (g.under ? 4 : 2) * PAD }));
+      let worse = 0;
+      for (let h = leastHeight(groups, k); h < 80_000 && worse < 10; h *= 1.05) {
+        const l = layFrame({ ...frame, groups }, k, h);
+        if (l.inner > widest + 1) continue;
+        l.k = seenAt(l);
+        if (!found || l.k > found.k * 1.02) { found = l; worse = 0; } else worse += 1;
+      }
+    }
+    return found ?? { ...layFrame({ ...frame, groups: sized }, k, 80_000), k };
+  };
+  const laid = settled(best);
+  const nodes = kept.map((n) => (n.id === old.id ? { ...n, width: Math.round(wide(laid)), height: Math.round(Math.max(laid.h, ...others.map((o) => o.height))) } : n));
   const taken = nodes.filter((n) => n.type !== 'group').map(rectOf);
   // A box that is laid again is the node it was too, and one an arrow ends at is not taken away.
   const was = new Map(doc.nodes.filter(isOwnBox).map((n) => [n.id, n]));

@@ -301,12 +301,24 @@ const mini = el('canvas', { id: 'mini', width: '400', role: 'img', 'aria-label':
 
 const px = (e, r) => { e.style.left = `${r.x}px`; e.style.top = `${r.y}px`; e.style.width = `${r.w}px`; e.style.height = `${r.h}px`; };
 
-/** The largest a name can be drawn, as a multiple of its size, and still stay in the room above its box. */
-function most(r, lines) {
+/** The largest a name can be drawn, as a multiple of its size, and still stay in this room: that above its box, or more. */
+function most(r, lines, room = r.band) {
   if (!r.band) return 3;
   let up = 0.5;
-  while (up < 12 && (lines(up + 0.02) + 6) * (up + 0.02) <= r.band + 1) up += 0.02;
+  while (up < 24 && (lines(up + 0.02) + 6) * (up + 0.02) <= room + 1) up += 0.02;
   return up.toFixed(2);
+}
+/**
+ * Lays out a name of the site's over its box. `least` is how much of its size it may lose and still be 12 pixels high.
+ * On a board that has grown since the room for it was made that may need more than there is: `over` is how large it can
+ * be drawn in what lies free around it.
+ */
+function placeName(e, r, lines, least, over) {
+  px(e, r);
+  e.style.setProperty('--band', r.band);
+  e.style.setProperty('--most', most(r, lines));
+  e.style.setProperty('--least', least);
+  e.style.setProperty('--over', over);
 }
 const nameLines = (text, size, w) => (up) => linesOf(text, size * up, w) * size * LINE;
 
@@ -314,18 +326,19 @@ function drawFrames() {
   const parts = [];
   for (const f of scene.frames) {
     const e = el('div', { class: 'frame', 'data-frame': f.id }, el('b', {}, f.title));
-    px(e, f);
-    e.style.setProperty('--most', most(f, nameLines(f.title, PX.frame, f.w)));
+    // With nothing above it, it can rise.
+    placeName(e, f, nameLines(f.title, PX.frame, f.w), 12.1 / PX.frame, 24);
     if (f.empty && !scene.items.some((i) => middleIn(i, f))) e.append(el('p', {}, f.id === 'own' ? 'No boards yet. New board makes one.' : 'Nothing here.'));
     parts.push(e);
   }
   for (const b of [...scene.boxes].sort((x, y) => Number(Boolean(y.block)) - Number(Boolean(x.block)))) {
     if (b.plain) continue;
     const e = el('div', { class: `box${b.block ? ' block' : ''}`, 'data-group': b.id.replace(/^site:/, '') }, el('b', {}, b.under ? el('small', {}, b.under) : null, b.title));
-    px(e, b);
     const name = nameLines(b.title, PX.group, b.w);
     const under = b.under ? nameLines(b.under, PX.under, b.w) : () => 0;
-    e.style.setProperty('--most', most(b, (up) => name(up) + under(up)));
+    const lines = (up) => name(up) + under(up);
+    // It comes down over its own box, but for that of a box around others, which would lie over their names.
+    placeName(e, b, lines, 12.1 / (b.under ? PX.under : PX.group), b.block || !b.band ? 0 : most(b, lines, b.band + b.h * 0.8));
     parts.push(e);
   }
   for (const e of world.querySelectorAll('.frame:not(.own), .box')) e.remove();
@@ -370,9 +383,7 @@ function draw() {
     } else {
       e.setAttribute('aria-label', wordsOf(f));
       e.style.setProperty('--word', `${Math.floor((item.w - 30) / longestWord(firstWords(f.short ?? f.title), 1))}px`);
-      const at = `--${item.kind === 'stack' ? 's' : 'l'}${Math.round(item.h)}-${sumRows(f, item.w, item.kind === 'stack' ? 12 * mostInStack(item) : undefined)}`;
-      e.style.setProperty('--lines', `var(${at})`);
-      e.style.setProperty('--title', `var(${at}-px)`);
+      shareOut(e, item);
       if (item.kind === 'stack') e.style.setProperty('--most', mostInStack(item).toFixed(3));
       const sig = JSON.stringify([f, item.w, item.h], (k, v) => (typeof v === 'function' ? 1 : v));
       if (e.sig !== sig) { e.sig = sig; e.painted = null; }
@@ -384,6 +395,17 @@ function draw() {
   for (const [key, e] of els) if (!keep.has(key)) { e.remove(); els.delete(key); looks.delete(e); }
   world.append(svg);
   mark();
+}
+
+/** Gives a card's title the lines that its counts leave it at this distance. What paint() works out has a name for each case. */
+function shareOut(e, item) {
+  const stack = item.kind === 'stack';
+  const at = `--${stack ? 's' : 'l'}${Math.round(item.h)}-${sumRows(item.face, item.w, 12 * (stack ? mostInStack(item) : paint.step ?? 1))}`;
+  if (e.style.getPropertyValue('--lines') === `var(${at})`) return;
+  e.style.setProperty('--lines', `var(${at})`);
+  e.style.setProperty('--title', `var(${at}-px)`);
+  e.style.setProperty('--free', `var(${at}-free)`);
+  e.style.setProperty('--break', `var(${at}-break)`);
 }
 
 /**
@@ -448,6 +470,12 @@ function paint() {
     paint.up = name;
     paint.heights = null;
   }
+  // How many lines the counts take follows the size of their letters, in steps of a quarter.
+  const step = Math.min(3.9, Math.ceil(up * 4) / 4);
+  if (paint.step !== step) {
+    paint.step = step;
+    for (const [e, item] of looks) if (item.face) shareOut(e, item);
+  }
   const hs = heights();
   const key = [...hs].sort().join();
   if (paint.heights !== key) {
@@ -457,6 +485,9 @@ function paint() {
       const lines = Math.max(1, Math.floor(room / 12));
       world.style.setProperty(`--${at}${h}-${rows}`, lines);
       world.style.setProperty(`--${at}${h}-${rows}-px`, `${Math.min(13, Math.max(12, Math.floor(room / lines * 10) / 10))}px`);
+      // A title with one line to itself fills it: a long word is cut where the line ends, and makes nothing smaller.
+      world.style.setProperty(`--${at}${h}-${rows}-free`, lines === 1 ? '999px' : '0px');
+      world.style.setProperty(`--${at}${h}-${rows}-break`, lines === 1 ? 'break-all' : 'normal');
     };
     for (const h of hs) for (const rows of [0, 1, 2, 3]) {
       set('l', h, rows, up);

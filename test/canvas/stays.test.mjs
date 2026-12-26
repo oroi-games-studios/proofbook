@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { page as pageText, serve, writer } from './studio.mjs';
-import { areas, boardFile, card, cards, covering, done, drag, inside, openBoard, pointOn, press, readBoardFile, saved, studio, until } from './browser.mjs';
+import { page as pageText, questionFile, serve, writer } from './studio.mjs';
+import { areas, boardFile, card, cards, cover, covering, done, drag, inside, openBoard, pointOn, press, readBoardFile, saved, studio, until } from './browser.mjs';
 
 const places = async (page) => Object.fromEntries((await cards(page)).filter((c) => c.kind !== 'stack').map((c) => [c.card, [c.x, c.y, c.w, c.h]]));
 const feature = (key, title, section, more = {}) => pageText({ title, goal: 'Something more.', key, front: { consumers: '[planner]', section }, reqs: [['It is there.', 'unit test', `Shop.${key}`]], ...more });
@@ -142,6 +142,49 @@ test('Site.Canvas.Stays: a frame laid out afresh keeps every arrow and every fie
   for (const id of ['SL03X', 'SL01X', 'low-one', 'low-two', 'past']) assert.deepEqual(kept(now.nodes.find((n) => n.id === id)), kept(node(id)), `${id} holds what it held`);
   assert.equal(now.nodes.find((n) => n.id === 'site:what//lists').color, '2');
   assert.ok(!now.nodes.some((n) => n.id === 'low-three'));
+});
+
+test('Site.Canvas.Stays: a frame laid out afresh again and again stays as it is, however far out a card of it lay [PSCANVAS-R17]', async () => {
+  const site = await studio();
+  const first = await openBoard(site, '?product=shoplist');
+  await saved(first);
+  await done(first);
+  const board = readBoardFile(site.root, 'products/shoplist');
+  /** How large a board is seen whole on the screen, by its frames. */
+  const seen = (list) => Math.min(1640 / (Math.max(...list.map((f) => f.x + f.w)) - Math.min(...list.map((f) => f.x))), 750 / Math.max(...list.map((f) => f.h)));
+  const before = seen(board.nodes.filter((n) => /^site:\w+$/.test(n.id)).map((n) => ({ x: n.x, w: n.width, h: n.height })));
+  board.nodes.find((n) => n.ref === 'shoplist/Q1').y += 4000;
+  board.nodes.find((n) => n.ref === 'SL01X').y += 4000;
+  fs.writeFileSync(boardFile(site.root, 'products/shoplist'), JSON.stringify(board));
+  const page = await openBoard(site, '?product=shoplist');
+  let last = null;
+  for (const frame of ['way', 'way', 'way', 'what', 'what', 'what', 'way', 'what', 'way']) {
+    await page.click('text=Tidy…');
+    await page.click(`dialog button[data-frame=${frame}]`);
+    await saved(page);
+    const now = (await areas(page)).frames;
+    if (last?.id === frame) assert.deepEqual(now[frame], last.at, `${frame} is laid out as it was the time before`);
+    last = { id: frame, at: now[frame] };
+    // A card that lay far out makes a frame no larger: the board is seen as large as when it was first laid out.
+    assert.ok(seen(Object.values(now)) >= before * 0.97, `the board is seen at ${seen(Object.values(now))}, and was at ${before}`);
+    for (const other of Object.keys(now)) for (const o of Object.keys(now)) if (o < other) assert.ok(!cover(now[o], now[other]), `${o} lies beside ${other}`);
+  }
+  await done(page);
+});
+
+test('Site.Canvas.Stays: a frame laid out afresh still says what in its stacks is new [PSCANVAS-R16, PSCANVAS-R17]', async () => {
+  const site = await studio();
+  const first = await openBoard(site, '?product=shoplist');
+  await saved(first);
+  await done(first);
+  fs.writeFileSync(path.join(site.root, 'questions/shoplist/low/q202-more.md'), questionFile(202, 'One more that came since?', { impact: 'low' }));
+  const page = await openBoard(site, '?product=shoplist');
+  await until(async () => (await card(page, 'stack:way/low')).text, (t) => /1 new/.test(t), 'the stack says that it has a new card');
+  await page.click('text=Tidy…');
+  await page.click('dialog button[data-frame=way]');
+  await saved(page);
+  assert.match((await card(page, 'stack:way/low')).text, /1 new/);
+  await done(page);
 });
 
 test('Site.Canvas.Stays: a board whose groups grow and grow again has no card over another [PSCANVAS-R16]', async () => {

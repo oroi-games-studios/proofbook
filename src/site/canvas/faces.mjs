@@ -40,7 +40,7 @@ const sums = (counts) => counts.map(([s, n]) => el('span', { class: 'count', tit
 export function wordsOf(f) {
   return [
     [f.isNew && 'new', f.word ?? KINDS[f.kind], f.label].filter(Boolean).join(' '), f.title, f.counts?.length ? countWords(f.counts) : '',
-    f.stack ? plural(f.stack.n, 'card') : '', f.waiting > 1 || (f.stack && f.waiting) ? `${f.waiting} wait for you` : f.waiting ? waitWords(f) : '', f.answer, f.gone ? `missing: ${f.gone}` : '',
+    f.stack ? plural(f.stack.n, 'card') : '', f.stack?.fresh ? `${f.stack.fresh} new` : '', f.waiting > 1 || (f.stack && f.waiting) ? `${f.waiting} wait for you` : f.waiting ? waitWords(f) : '', f.answer, f.gone ? `missing: ${f.gone}` : '',
   ].filter(Boolean).join('. ');
 }
 
@@ -63,9 +63,9 @@ function sumParts(f, far) {
   ].filter(Boolean);
 }
 const sumRow = (f, far) => { const parts = sumParts(f, far); return parts.length ? el('p', { class: 'sum' }, ...parts) : null; };
-/** How many lines that is when a card this wide is far away, so that its title is given the rest. */
-export function sumRows(f, width, em = 37) {
-  // In ems of the line, at the size it has with a large board in view. A sign and its number stay together.
+/** How many lines that is when a card this wide is far away and its letters are `em` high, so that its title is given the rest. */
+export function sumRows(f, width, em) {
+  // In ems of the line. A sign and its number stay together.
   const room = (width - 28) / em;
   const chip = (words) => 0.7 + words.length * 0.56;
   const far = (f.stack ? f.waiting === f.stack.n ? [chip(`${f.waiting} wait`) * 1.35] : [String(f.stack.n).length * 0.85] : [])
