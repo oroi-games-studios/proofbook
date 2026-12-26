@@ -13,10 +13,10 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'proofbook-examples-'));
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const shell = process.platform === 'win32'; // npm is a script there, which only a shell starts
 const playwright = JSON.parse(fs.readFileSync(path.join(HERE, 'node_modules/playwright/package.json'), 'utf8')).version;
 
-execFileSync(npm, ['pack', '--silent', '--pack-destination', work], { cwd: HERE });
+execFileSync('npm', ['pack', '--silent', '--pack-destination', work], { cwd: HERE, shell });
 const pack = path.join(work, fs.readdirSync(work).find((f) => f.endsWith('.tgz')));
 
 /** Copies an example out, pins what it installs, and commits it as a repository of its own. */
@@ -30,26 +30,34 @@ function repository(name) {
   fs.writeFileSync(file, JSON.stringify(json, null, 2));
   fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n.results/\n__pycache__/\n');
   const git = (...a) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...a], { cwd: dir, stdio: 'ignore' });
-  execFileSync(npm, ['install', '--no-audit', '--no-fund', '--silent'], { cwd: dir, stdio: 'inherit' });
+  execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent'], { cwd: dir, stdio: 'inherit', shell });
   git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'the product');
   return dir;
 }
 function proofbook(cwd, ...args) {
-  const r = spawnSync(path.join(cwd, 'node_modules/.bin/proofbook'), args, { cwd, encoding: 'utf8', shell: process.platform === 'win32' });
+  const r = spawnSync(path.join(cwd, 'node_modules/.bin/proofbook'), args, { cwd, encoding: 'utf8', shell });
   return { code: r.status, out: r.stdout + r.stderr };
 }
 /** Runs a folder of pages as a site on this computer, for as long as `use` takes. */
 async function onDevServer(cwd, use) {
   const port = 20_000 + (process.pid % 20_000);
-  const server = spawn(process.execPath, [path.join(cwd, 'node_modules/astro/astro.js'), 'dev', '--port', String(port)], { cwd, stdio: 'ignore' });
+  const astro = path.join(cwd, 'node_modules/astro');
+  const { bin } = JSON.parse(fs.readFileSync(path.join(astro, 'package.json'), 'utf8'));
+  const server = spawn(process.execPath, [path.join(astro, bin.astro ?? bin), 'dev', '--port', String(port)], { cwd });
+  let said = '';
+  let ended = false;
+  for (const out of [server.stdout, server.stderr]) out.on('data', (d) => { said += d; });
+  const end = new Promise((r) => { server.on('exit', () => { ended = true; r(); }); });
   const get = async (at) => (await fetch(`http://localhost:${port}${at}`)).text();
   try {
     for (let i = 0; ; i++) {
-      try { await get('/canvas/'); break; } catch (e) { if (i > 120) throw e; await new Promise((r) => { setTimeout(r, 500); }); }
+      assert.ok(!ended && i < 120, `the dev server is not up: ${said}`);
+      try { await get('/canvas/'); break; } catch { await new Promise((r) => { setTimeout(r, 500); }); }
     }
     await use(get);
   } finally {
-    await new Promise((r) => { server.on('exit', r); server.kill(); });
+    server.kill();
+    await end;
   }
 }
 function passes(cwd, args, pattern) {
@@ -128,12 +136,12 @@ try {
     fs.writeFileSync(file, JSON.stringify(json));
     const astro = path.join(site, 'astro.config.mjs');
     fs.writeFileSync(astro, fs.readFileSync(astro, 'utf8').replace('results: false', 'results: true'));
-    execFileSync(npm, ['install', '--no-audit', '--no-fund', '--silent'], { cwd: site, stdio: 'inherit' });
+    execFileSync('npm', ['install', '--no-audit', '--no-fund', '--silent'], { cwd: site, stdio: 'inherit', shell });
     // A question to the owner lies beside the pages. The canvas shows it on this computer, and the built site holds no word of it.
     const question = path.join(site, 'questions/shoplist/high/q001-a-word.md');
     fs.mkdirSync(path.dirname(question), { recursive: true });
     fs.writeFileSync(question, '# Q1. What of the zebrafish?\n\n## Answer\n');
-    execFileSync(npm, ['run', 'build'], { cwd: site, stdio: 'inherit' });
+    execFileSync('npm', ['run', 'build'], { cwd: site, stdio: 'inherit', shell });
     for (const f of fs.readdirSync(path.join(site, 'dist'), { recursive: true, withFileTypes: true }).filter((e) => e.isFile())) assert.ok(!fs.readFileSync(path.join(f.parentPath, f.name)).includes('zebrafish'), `${f.name} holds no word of a question`);
     assert.match(fs.readFileSync(path.join(site, 'dist/products/shoplist/the-list/index.html'), 'utf8'), /href="\/canvas\/\?product=shoplist&(?:amp;|#x26;|#38;)?card=SHLIST"/, 'a page links to its card');
     await onDevServer(site, async (get) => {
