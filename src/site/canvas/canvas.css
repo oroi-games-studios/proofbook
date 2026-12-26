@@ -1,5 +1,9 @@
 /* The canvas. Every colour and face comes from brand/tokens.json, by its role where the tokens name roles.
-   Red marks only a fail, green only a pass, yellow only what waits for the owner's answer. Nothing else has a colour. */
+
+   Three things tell a reader where to look. Shade says what lies on what: the desk, an area on it, a group in that, and
+   the cards, which are the lightest. A quiet hue says which area one is in, and is never red, green or yellow. Full
+   colour is kept for what is true of the work: red marks only a fail, green only a pass, yellow only what waits for the
+   owner's answer. */
 
 :root {
   --ground: var(--proofbook-ground, var(--proofbook-color-paper, #fff));
@@ -10,16 +14,41 @@
   --pass: var(--proofbook-done, var(--proofbook-color-pass, #2c7a4b));
   --fail: var(--proofbook-error, var(--proofbook-color-fail-deep, #8c2219));
   --wait: var(--proofbook-caution, var(--proofbook-color-wait, #b7791f));
-  --wait-tint: color-mix(in srgb, var(--wait) 22%, var(--ground));
-  --wait-ink: color-mix(in srgb, var(--wait) 38%, black);
-  --fail-tint: color-mix(in srgb, var(--fail) 14%, var(--ground));
-  --fail-ink: color-mix(in srgb, var(--fail) 72%, black);
-  --shade: color-mix(in srgb, var(--rule) 32%, var(--ground));
+
+  /* Shades, from the lightest: a card, what floats over the board, the desk, and a pressed or hovered thing. */
+  --card: color-mix(in oklab, var(--ground) 25%, white);
+  --bar: color-mix(in oklab, var(--ground) 45%, white);
+  --desk: color-mix(in oklab, var(--rule) 14%, var(--ground));
+  --shade: color-mix(in oklab, var(--rule) 32%, var(--ground));
+  --hair: color-mix(in oklab, var(--ink) 11%, transparent);
+
+  /* The hue of each area, in the order the areas are read. The last is the desk's own, so that what waits stands out on it. */
+  --area-1: var(--proofbook-area-1, oklch(0.54 0.09 212));
+  --area-2: var(--proofbook-area-2, oklch(0.53 0.10 256));
+  --area-3: var(--proofbook-area-3, oklch(0.53 0.10 294));
+  --area-4: var(--proofbook-area-4, oklch(0.54 0.08 320));
+  --area-0: oklch(0.55 0.02 262);
+  /* An area is as light as the next, and hardly coloured: enough to know it by, and never as strong as a state. */
+  --tint-1: oklch(from var(--area-1) .918 min(c, .022) h);
+  --tint-2: oklch(from var(--area-2) .918 min(c, .025) h);
+  --tint-3: oklch(from var(--area-3) .918 min(c, .025) h);
+  --tint-4: oklch(from var(--area-4) .918 min(c, .025) h);
+  --tint-0: oklch(from var(--area-0) .905 min(c, .007) h);
+
+  --wait-paper: oklch(from var(--wait) .962 .036 calc(h + 10));
+  --wait-tint: oklch(from var(--wait) .885 .088 calc(h + 6));
+  --wait-ink: color-mix(in oklab, var(--wait) 34%, black);
+  --fail-paper: color-mix(in oklab, var(--fail) 17%, var(--card));
+  --fail-tint: color-mix(in oklab, var(--fail) 24%, var(--card));
+  --fail-ink: color-mix(in oklab, var(--fail) 72%, black);
+
+  --float: 0 1px 2px color-mix(in oklab, var(--ink) 10%, transparent), 0 6px 20px color-mix(in oklab, var(--ink) 11%, transparent), 0 0 0 1px var(--hair);
+
   --body: var(--proofbook-font-body, system-ui, sans-serif);
   --mono: var(--proofbook-font-mono, monospace);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; font: 14px/1.4 var(--body); color: var(--ink); background: var(--ground); }
+html, body { margin: 0; height: 100%; overflow: hidden; font: 14px/1.4 var(--body); color: var(--ink); background: var(--desk); -webkit-font-smoothing: antialiased; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
@@ -27,101 +56,134 @@ button:disabled { cursor: default; opacity: .5; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 a { color: inherit; }
 
-header { position: absolute; inset: 0 0 auto 0; height: 56px; z-index: 8; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--ground); border-bottom: 1px solid var(--rule); }
-header h1 { font-size: 16px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 60px; }
-header nav { white-space: nowrap; font-size: 13px; }
-.btn { border: 1px solid var(--rule); background: transparent; border-radius: 6px; padding: 6px 10px; font-weight: 600; white-space: nowrap; text-decoration: none; display: inline-block; }
-.btn.on { background: var(--ink); color: var(--ground); border-color: var(--ink); }
-.btn.waits { background: var(--wait-tint); border-color: var(--wait); color: var(--wait-ink); }
-.btn.fails { background: var(--fail-tint); border-color: var(--fail); color: var(--fail-ink); }
-.seg { display: flex; margin-left: auto; }
-.seg .btn { border-radius: 0; margin-left: -1px; }
-.seg .btn:first-child { border-radius: 6px 0 0 6px; }
-.seg .btn:last-child { border-radius: 0 6px 6px 0; }
+header { position: absolute; inset: 0 0 auto 0; height: 56px; z-index: 8; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--bar); box-shadow: 0 1px 0 var(--hair), 0 2px 10px color-mix(in oklab, var(--ink) 5%, transparent); }
+header h1 { font-size: 18px; font-weight: 700; letter-spacing: -.005em; margin: 0 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 60px; }
+header nav { white-space: nowrap; font-size: 14px; color: var(--soft); }
+header nav a { text-decoration-color: color-mix(in oklab, currentColor 35%, transparent); text-underline-offset: 3px; }
+header nav a:hover { color: var(--ink); text-decoration-color: currentColor; }
+.btn { border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 6px 11px; font-weight: 600; white-space: nowrap; text-decoration: none; display: inline-block; }
+.btn:hover:not(:disabled) { background: var(--shade); }
+.btn:active:not(:disabled) { background: color-mix(in oklab, var(--ink) 9%, var(--shade)); }
+.btn.on { background: var(--ink); color: var(--card); }
+.btn.on:hover { background: color-mix(in oklab, var(--ink) 86%, var(--card)); }
+#fails, #waits { border-radius: 99px; padding: 4px 13px; }
+#fails:disabled, #waits:disabled { opacity: 1; color: var(--soft); font-weight: 500; }
+.btn.waits, .btn.waits:hover:not(:disabled) { background: var(--wait-tint); color: var(--wait-ink); }
+.btn.fails, .btn.fails:hover:not(:disabled) { background: var(--fail-tint); color: var(--fail-ink); }
+.btn.waits:hover, .btn.fails:hover { box-shadow: 0 0 0 1.5px currentColor; }
+#saved { color: var(--soft); }
+.seg { display: flex; gap: 2px; margin-left: auto; padding: 3px; border-radius: 10px; background: var(--shade); }
+.seg .btn { padding: 4px 12px; border-radius: 7px; color: var(--soft); }
+.seg .btn.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px color-mix(in oklab, var(--ink) 18%, transparent), 0 0 0 .5px var(--hair); }
 .finder { position: relative; }
-.finder input { width: 210px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; background: transparent; }
-.found { position: absolute; right: 0; top: 100%; margin: 6px 0 0; padding: 4px; width: 380px; max-height: 60vh; overflow: auto; list-style: none; background: var(--ground); border: 1px solid var(--ink); border-radius: 8px; z-index: 8; }
-.found button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; border-radius: 5px; }
+.finder input { width: 220px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); }
+.finder input::placeholder { color: var(--soft); opacity: 1; }
+.found { position: absolute; right: 0; top: 100%; margin: 6px 0 0; padding: 4px; width: 380px; max-height: 60vh; overflow: auto; list-style: none; background: var(--card); border-radius: 12px; box-shadow: var(--float); z-index: 8; }
+.found button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 8px; }
 .found button:hover, .found button.at { background: var(--shade); }
 .found small { display: block; color: var(--soft); }
 .found p { margin: 6px 8px; }
 
-#view { position: absolute; inset: 56px 0 0 0; overflow: clip; cursor: grab; touch-action: none; user-select: none; background-image: radial-gradient(var(--rule) 1px, transparent 1px); background-size: 24px 24px; }
+#view { position: absolute; inset: 56px 0 0 0; overflow: clip; cursor: grab; touch-action: none; user-select: none; background-image: radial-gradient(color-mix(in oklab, var(--rule) 75%, var(--desk)) 1px, transparent 1.4px); background-size: var(--dots, 24px) var(--dots, 24px); }
 #view.pan { cursor: grabbing; }
 #view.placing, #view.placing * { cursor: crosshair !important; }
 #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 4; }
-#links .line { fill: none; stroke: var(--ink); stroke-width: calc(1.8px * var(--up)); }
+#links .line { fill: none; stroke: color-mix(in oklab, var(--ink) 62%, var(--ground)); stroke-width: calc(1.6px * var(--up)); stroke-linecap: round; }
 #links .hand .grip { fill: none; stroke: transparent; stroke-width: calc(14px * var(--up)); pointer-events: stroke; cursor: pointer; }
-#links .hand .line { stroke: var(--soft); }
 #links .hand.sel .line { stroke: var(--ink); stroke-width: calc(3px * var(--up)); }
 #links .hand:focus-visible { outline: none; }
 #links .hand:focus-visible .line { stroke: var(--ink); stroke-dasharray: 8 4; stroke-width: calc(3px * var(--up)); }
-#links text { font: 700 14px var(--body); font-size: calc(13px * var(--up)); fill: var(--ink); paint-order: stroke; stroke: var(--ground); stroke-width: calc(5px * var(--up)); stroke-linejoin: round; }
-#links marker path { fill: var(--ink); }
+#links text { font: 600 13px var(--body); font-size: calc(13px * var(--up)); fill: var(--ink); }
+#links .slip { fill: var(--card); stroke: color-mix(in oklab, var(--ink) 22%, var(--card)); stroke-width: calc(1px * var(--up)); }
+#links marker path { fill: color-mix(in oklab, var(--ink) 62%, var(--ground)); }
 
 /* The name of a frame or a group stands above it, at one size on the screen, in the room it was given and no more. */
 .frame, .box { position: absolute; pointer-events: none; }
-.frame { border: 1.5px solid var(--rule); border-radius: 14px; background: color-mix(in srgb, var(--shade) 60%, transparent); }
-.box { border: 1.5px dashed var(--rule); border-radius: 12px; }
-.box.plain { border: 0; }
+.frame, .box { --hue: var(--soft); --tint: var(--tint-0); }
+.tone-1 { --hue: var(--area-1); --tint: var(--tint-1); }
+.tone-2 { --hue: var(--area-2); --tint: var(--tint-2); }
+.tone-3 { --hue: var(--area-3); --tint: var(--tint-3); }
+.tone-4 { --hue: var(--area-4); --tint: var(--tint-4); }
+.frame { border-radius: calc(7px * var(--up)); background: var(--tint); }
+.box { border-radius: calc(5px * var(--up)); background: color-mix(in oklab, var(--card) 56%, transparent); box-shadow: 0 0 0 calc(1px * var(--up)) color-mix(in oklab, var(--hue) 15%, transparent); }
 .frame, .box { --size: min(var(--name), max(var(--most, 3), min(var(--name) * var(--least, 1), var(--over, 0)))); }
 .frame > b, .box > b { position: absolute; left: 0; bottom: 100%; width: 100%; line-height: 1.15; padding-bottom: calc(4px * var(--size)); overflow-wrap: anywhere; }
-.frame > b { font-size: calc(18px * var(--size)); }
-.box > b { font-size: calc(14px * var(--size)); color: var(--soft); }
+.frame > b { font-size: calc(18px * var(--size)); font-weight: 700; letter-spacing: -.005em; color: color-mix(in oklab, var(--hue) 42%, var(--ink)); }
+.box > b { font-size: calc(14px * var(--size)); font-weight: 600; color: color-mix(in oklab, var(--hue) 30%, var(--soft)); }
 /* On a board that has grown a name may need more room than was made for it. It then comes down over its own box. */
-.box > b { bottom: auto; top: calc(-1px * var(--band, 0)); min-height: calc(1px * var(--band, 0)); box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; z-index: 1; paint-order: stroke; -webkit-text-stroke: calc(4px * var(--size)) var(--ground); }
-.box.block { border-style: solid; background: color-mix(in srgb, var(--ground) 55%, transparent); }
+.box > b { bottom: auto; top: calc(-1px * var(--band, 0)); min-height: calc(1px * var(--band, 0)); box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; z-index: 1; paint-order: stroke; -webkit-text-stroke: calc(4px * var(--size)) var(--tint); }
+/* A box in another is lighter than it, and still darker than a card. Its name lies on the other's shade. */
+.box.block, .box.in { background: color-mix(in oklab, var(--card) 38%, transparent); }
+.box.in > b { -webkit-text-stroke-color: color-mix(in oklab, var(--card) 38%, var(--tint)); }
 .box.block > b, .frame.own > b { color: var(--ink); }
 .box > b small { display: block; font-size: calc(12.5px * var(--size)); font-weight: 600; }
 .frame > p { position: absolute; inset: 24px; margin: 0; color: var(--soft); font-size: calc(13px * var(--up)); }
-.frame.own { pointer-events: auto; cursor: pointer; background: color-mix(in srgb, var(--shade) 35%, transparent); }
-.frame.own.sel, .frame.own:focus-visible { border-color: var(--ink); box-shadow: 0 0 0 calc(2px * var(--up)) var(--ink); outline: none; }
+.frame.own { pointer-events: auto; cursor: pointer; background: color-mix(in oklab, var(--shade) 60%, transparent); box-shadow: 0 0 0 calc(1px * var(--up)) var(--hair); }
+.frame.own.sel, .frame.own:focus-visible { box-shadow: var(--ring); outline: none; }
 .frame.own > b { cursor: pointer; }
 
-.card { position: absolute; border: 1.5px solid var(--edge); border-radius: 10px; background: var(--ground); padding: 12px 14px; overflow: clip; cursor: pointer; display: flex; flex-direction: column; }
-.card.sel { border-color: var(--ink); box-shadow: 0 0 0 calc(2px * var(--up)) var(--ink); z-index: 3; }
-.card:focus-visible { outline: calc(3px * var(--up)) solid var(--ink); outline-offset: calc(2px * var(--up)); z-index: 3; }
-.card.waiting { border-color: var(--wait); border-width: 4px; padding: 9.5px 11.5px; }
-.card.failing { border-color: var(--fail); border-width: 4px; padding: 9.5px 11.5px; }
+/* What lies on the desk has a thin shadow and a hairline of the same thickness on the screen from every distance. */
+.card, .frame {
+  --low: 0 calc(1px * var(--up)) calc(2.5px * var(--up)) color-mix(in oklab, var(--ink) 13%, transparent), 0 0 0 calc(.6px * var(--up)) var(--hair);
+  --high: 0 calc(3px * var(--up)) calc(10px * var(--up)) color-mix(in oklab, var(--ink) 20%, transparent), 0 0 0 calc(.6px * var(--up)) var(--hair);
+  --ring: 0 0 0 calc(2.5px * var(--up)) var(--ink);
+}
+.card { position: absolute; border: 1.5px solid transparent; border-radius: max(12px, calc(3.5px * var(--up))); background: var(--card); box-shadow: var(--low); transition: opacity .15s ease-out; padding: 12px 14px; overflow: clip; cursor: pointer; display: flex; flex-direction: column; }
+.card:hover { box-shadow: var(--high); }
+.card.waiting:not(.product) { background: var(--wait-paper); }
+.card.failing { background: var(--fail-paper); box-shadow: var(--low), 0 0 0 calc(2px * var(--up)) var(--fail); }
 .card.lift { z-index: 6; }
-.card.gone { border-style: dashed; background: var(--shade); }
-.card.stack { box-shadow: 5px 5px 0 -1px var(--ground), 5px 5px 0 0 var(--edge), 10px 10px 0 -1px var(--ground), 10px 10px 0 0 var(--edge); }
-.card.stack.sel { box-shadow: 0 0 0 calc(2px * var(--up)) var(--ink); }
+.card.gone { background: var(--shade); outline: 2px dashed var(--edge); outline-offset: -4px; }
+/* A stack is the top card of a pile: the two under it are seen at its foot. */
+.card.stack { --under: color-mix(in oklab, var(--ink) 9%, var(--card)); --by: max(5px, calc(2.1px * var(--up))); box-shadow: 0 0 0 calc(.6px * var(--up)) var(--hair), 0 calc(2 * var(--by)) 0 calc(-1 * var(--by)) var(--under), 0 calc(4 * var(--by)) 0 calc(-2 * var(--by)) color-mix(in oklab, var(--ink) 9%, var(--under)), 0 calc(2px * var(--up)) calc(5px * var(--up)) color-mix(in oklab, var(--ink) 13%, transparent); }
+.card.stack h3 { font-weight: 600; color: var(--soft); }
+.card.stack.waiting { --under: color-mix(in oklab, var(--wait) 40%, var(--card)); }
+.card.sel, .card.stack.sel { box-shadow: var(--ring), var(--high); z-index: 3; }
+.card:focus-visible { outline: calc(3px * var(--up)) solid var(--ink); outline-offset: calc(2px * var(--up)); z-index: 3; }
+.card.sel:focus-visible { outline: none; }
 .card.held { opacity: .75; z-index: 7; }
-.dim { opacity: .2; }
-.card h3 { margin: 0; font-weight: 650; overflow-wrap: anywhere; flex: none; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.dim { opacity: .44; }
+.card h3 { margin: 0; font-weight: 650; letter-spacing: -.003em; overflow-wrap: anywhere; flex: none; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .card p { margin: 0; }
-.kind { font: 600 11px/1.3 var(--mono); color: var(--soft); display: flex; justify-content: space-between; gap: 8px; flex: none; white-space: nowrap; }
+.kind { font: 500 11px/1.35 var(--body); letter-spacing: .015em; color: var(--soft); display: flex; justify-content: space-between; gap: 8px; flex: none; white-space: nowrap; }
 .kind span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .kind .w, .count.w { color: var(--wait-ink); font-weight: 700; }
-.count.w { background: var(--wait-tint); border-radius: .3em; padding: 0 .35em; }
-.new { background: var(--ink); color: var(--ground); border-radius: .3em; padding: 0 .4em; font-weight: 700; }
+.count.w { background: var(--wait-tint); border-radius: 1em; padding: 0 .55em; }
+.new { background: var(--ink); color: var(--card); border-radius: 1em; padding: 0 .55em; font-weight: 600; }
 .goal { color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; overflow-wrap: anywhere; }
 .path { font: 11px/1.3 var(--mono); color: var(--soft); overflow-wrap: anywhere; margin-top: auto !important; }
 .marks { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 0; min-height: 0; align-content: flex-start; overflow: hidden; }
-.m { width: 1.35em; height: 1.35em; border-radius: .25em; display: inline-grid; place-items: center; font: 700 1em/1 var(--body); border: 1.5px solid var(--edge); color: var(--ink); flex: none; }
-.m.pass { border-color: var(--pass); color: var(--pass); }
-.m.fail { background: var(--fail); border-color: var(--fail); color: var(--ground); }
-.m.no-check, .m.unknown { border-style: dashed; }
+/* Each state has a shape of its own. The shape is drawn over its letter, which stays for whoever reads or copies it. */
+.m { position: relative; width: 1.35em; height: 1.35em; border-radius: 50%; display: inline-block; font: 700 1em/1.35 var(--body); text-align: center; text-indent: -9em; overflow: hidden; color: var(--soft); flex: none; }
+.m::before { content: ""; position: absolute; inset: 0; background: currentColor; mask: var(--sign) center / 100% 100% no-repeat; }
+.m.pass { color: oklch(from var(--pass) max(l, .5) max(c, .12) h); --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.6l3.3 3.3L13 4.7'/%3E%3C/svg%3E"); }
+.m.fail { background: var(--fail); color: var(--card); --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round'%3E%3Cpath d='M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6'/%3E%3C/svg%3E"); }
+.m.not-run { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='8' cy='8' r='4.7'/%3E%3C/svg%3E"); }
+.m.no-check { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4.4 8h7.2'/%3E%3C/svg%3E"); }
+.m.unknown { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.6 6a2.4 2.4 0 1 1 3.6 2.1c-.8.5-1.2.9-1.2 1.7M8 12.3v.1'/%3E%3C/svg%3E"); }
+@media (forced-colors: active) { .m { text-indent: 0; } .m::before { content: none; } .card { border-color: CanvasText; } }
 .marks .m { width: var(--side, 22px); height: var(--side, 22px); font-size: calc(var(--side, 22px) * .66); }
-.sum { display: flex; flex-wrap: wrap; gap: .25em .6em; align-items: center; font-weight: 650; flex: none; margin-top: auto !important; overflow: hidden; }
-.count { display: inline-flex; gap: .25em; align-items: center; white-space: nowrap; }
-.shot { flex: 1 1 0; min-height: 0; margin: 6px 0; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: var(--ground); position: relative; color: var(--soft); text-align: center; }
+.sum { display: flex; flex-wrap: wrap; gap: .25em .6em; align-items: center; font-weight: 600; flex: none; margin-top: auto !important; overflow: hidden; }
+.count { display: inline-flex; gap: .2em; align-items: center; white-space: nowrap; color: var(--soft); font-variant-numeric: tabular-nums; }
+.count:has(.fail), .count:has(.pass) { color: var(--ink); }
+.sum .n { color: var(--ink); }
+.shot { flex: 1 1 0; min-height: 0; margin: 6px 0; border-radius: 8px; box-shadow: 0 0 0 1px var(--hair); overflow: hidden; display: grid; place-items: center; background: var(--desk); position: relative; color: var(--soft); text-align: center; }
 .shot img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .shot iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; border: 0; transform-origin: 0 0; transform: scale(.196); pointer-events: none; }
-.shot.empty { border-style: dashed; }
+.shot.empty { background: color-mix(in oklab, var(--desk) 55%, var(--card)); }
 
 /* Three distances. The box of a card never changes, so nothing moves as one comes closer. */
 /* Far away a long word of a title still fits on a line, if need be a little smaller. */
-.far .card h3 { font-size: max(calc(9.5px * var(--up)), min(calc(var(--title, 13px) * var(--up)), max(var(--word, 99px), var(--free, 0px)))); word-break: var(--break, normal); line-height: 1.1; padding-bottom: .08em; -webkit-line-clamp: var(--lines, 4); }
+.far .card h3 { font-size: max(calc(12px * var(--up)), min(calc(var(--title, 13px) * var(--up)), max(var(--word, 99px), var(--free, 0px)))); word-break: var(--break, normal); line-height: 1.1; padding-bottom: .08em; -webkit-line-clamp: var(--lines, 4); }
 .far .card .sum { font-size: calc(12px * var(--up)); line-height: 1.35; row-gap: .1em; }
 /* A question that waits and is new has a line of its title over two of signs, and no height to spare. */
 .far .card:not(.stack) { padding-top: 5px; padding-bottom: 4px; }
 /* What a stack says stays readable from as far as the names do. */
 .far .card.stack { --up: min(var(--name), max(1, var(--most, 1))); }
-.far .card.stack .n { font-size: 1.35em; }
-.mid .card .kind { font-size: 15px; }
+.far .card.stack .n { font-size: 1.7em; line-height: 1; }
+.far .card.stack .n.w { font-size: 1.35em; }
+.mid .card .kind { font-size: 18px; line-height: 1.2; }
 .mid .card h3 { font-size: 21px; line-height: 1.15; -webkit-line-clamp: 2; margin: 2px 0 4px; }
 .mid .card.stack h3 { font-size: max(21px, calc(12.5px * var(--name))); }
 .mid .card .goal { font-size: 18px; line-height: 1.25; margin-bottom: 6px; }
@@ -132,15 +194,14 @@ header nav { white-space: nowrap; font-size: 13px; }
 .near .card .goal { font-size: 13px; line-height: 1.35; -webkit-line-clamp: 5; }
 .near .card .sum { font-size: 12px; padding-top: 6px; }
 .reqs { margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.35; flex: 1 1 0; min-height: 0; overflow: hidden; }
-.reqs li { display: flex; gap: 7px; padding: 4px 0; border-top: 1px solid var(--rule); }
-.reqs li.asked { background: var(--shade); box-shadow: -4px 0 0 var(--ink); }
+.reqs li { display: flex; gap: 7px; padding: 4px 0; border-top: 1px solid var(--hair); }
+.reqs li.asked { background: var(--shade); box-shadow: -4px 0 0 var(--ink), 4px 0 0 var(--shade); }
 .reqs li > span { min-width: 0; overflow-wrap: anywhere; }
-.reqs code { font: 600 11px var(--mono); }
+.reqs code { font: 500 11px var(--mono); color: var(--soft); }
 .reqs small { color: var(--soft); display: block; font-size: 11px; }
-.more { font-weight: 600; font-size: 12px; flex: none; border-top: 1px solid var(--rule); padding-top: 4px; }
+.more { font-weight: 500; color: var(--soft); font-size: 12px; flex: none; border-top: 1px solid var(--hair); padding-top: 4px; }
 
-.card.note { background: var(--shade); border-color: var(--rule); border-radius: 3px; box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 25%, transparent); font-size: 16px; }
-.card.note.sel { box-shadow: 0 0 0 calc(2px * var(--up)) var(--ink); border-color: var(--ink); }
+.card.note { background: color-mix(in oklab, var(--rule) 45%, var(--card)); border-radius: 4px; font-size: 16px; }
 .note textarea { flex: 1; min-height: 0; width: 100%; border: 0; padding: 0; background: none; resize: none; outline: 0; line-height: 1.3; font-size: 16px; }
 .note textarea:read-only { cursor: pointer; pointer-events: none; overflow: hidden; }
 .far .note textarea { font-size: calc(12px * var(--up)); line-height: 1.1; }
@@ -149,42 +210,58 @@ header nav { white-space: nowrap; font-size: 13px; }
 .corner { position: absolute; right: 0; bottom: 0; width: calc(16px * var(--up)); height: calc(16px * var(--up)); cursor: nwse-resize; pointer-events: auto; background: linear-gradient(135deg, transparent 50%, var(--ink) 50%); }
 
 /* An opened stack: its cards, laid over the board. */
-#sheet { position: absolute; z-index: 5; background: var(--ground); border: calc(2px * var(--up)) solid var(--ink); border-radius: 16px; box-shadow: 0 10px 40px color-mix(in srgb, var(--ink) 40%, transparent); }
+#sheet { position: absolute; z-index: 5; background: var(--desk); border-radius: 20px; box-shadow: 0 0 0 calc(1px * var(--up)) var(--hair), 0 calc(8px * var(--up)) calc(40px * var(--up)) color-mix(in oklab, var(--ink) 32%, transparent), 0 0 0 40000px color-mix(in oklab, var(--ink) 22%, transparent); }
 #sheet > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 24px; height: 100px; }
 #sheet b { font-size: calc(17px * min(var(--up), 3)); line-height: 1.1; }
 dialog h2:focus { outline: none; }
 #sheet .btn { font-size: calc(14px * min(var(--up), 3)); border-width: calc(1px * min(var(--up), 3)); }
 .card.over { z-index: 5; }
 
-#mini { position: absolute; right: 14px; bottom: 14px; width: 200px; z-index: 6; background: var(--ground); border: 1px solid var(--rule); border-radius: 8px; cursor: pointer; display: block; }
-#key { position: absolute; right: 14px; top: 68px; z-index: 6; background: var(--ground); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 12px; font-size: 12px; display: flex; gap: 12px; align-items: center; }
+#mini { position: absolute; right: 14px; bottom: 14px; width: 200px; z-index: 6; background: var(--bar); box-shadow: var(--float); border-radius: 12px; cursor: pointer; display: block; }
+#key { position: absolute; right: 14px; top: 68px; z-index: 6; background: var(--bar); box-shadow: var(--float); border-radius: 99px; padding: 5px 14px; font-size: 13px; color: var(--soft); display: flex; gap: 12px; align-items: center; }
 #key span { display: inline-flex; gap: 5px; align-items: center; }
-#tools { position: absolute; left: 14px; bottom: 14px; z-index: 6; display: flex; gap: 6px 14px; align-items: center; background: var(--ground); padding: 8px; border: 1px solid var(--rule); border-radius: 8px; max-width: calc(100% - 240px); flex-wrap: wrap; }
-#tools > div { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#tools { position: absolute; left: 14px; bottom: 14px; z-index: 6; display: flex; gap: 6px 14px; align-items: center; background: var(--bar); padding: 6px; border-radius: 12px; box-shadow: var(--float); max-width: calc(100% - 240px); flex-wrap: wrap; }
+#tools > div { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; }
 #tools > div:empty { display: none; }
+#tools > div + div:not(:empty) { border-left: 1px solid var(--hair); padding-left: 10px; }
 #tools label { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; }
 #tools input { padding: 5px 8px; border: 1px solid var(--rule); border-radius: 6px; background: transparent; width: 180px; }
 #said { position: absolute; left: 14px; top: 68px; z-index: 6; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 60%; }
-#said > * { background: var(--ground); border: 1px solid var(--ink); border-radius: 8px; padding: 7px 12px; margin: 0; display: flex; gap: 10px; align-items: center; }
-#said .loud { border-width: 3px; font-weight: 650; }
-#away { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; background: var(--ground); border: 2px solid var(--ink); border-radius: 12px; padding: 16px 20px; text-align: center; }
+#said > * { background: var(--bar); box-shadow: var(--float); border-radius: 10px; padding: 8px 14px; margin: 0; display: flex; gap: 10px; align-items: center; }
+#said .loud { box-shadow: var(--float), 0 0 0 2.5px var(--ink); font-weight: 650; }
+#away { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; background: var(--bar); box-shadow: var(--float); border-radius: 16px; padding: 20px 26px; text-align: center; }
 #away p { margin: 0 0 10px; }
-#panel { position: absolute; z-index: 9; right: 0; top: 56px; bottom: 0; width: min(560px, 90vw); background: var(--ground); border-left: 2px solid var(--ink); display: flex; flex-direction: column; }
-#panel > div:first-child { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 14px 18px; border-bottom: 1px solid var(--rule); }
-#panel h2 { margin: 0; font-size: 17px; line-height: 1.25; }
+#panel { position: absolute; z-index: 9; right: 0; top: 56px; bottom: 0; width: min(600px, 90vw); background: var(--card); box-shadow: -10px 0 40px color-mix(in oklab, var(--ink) 16%, transparent), -1px 0 0 var(--hair); display: flex; flex-direction: column; }
+#panel > div:first-child { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 18px 22px; border-bottom: 1px solid var(--hair); }
+#panel h2 { margin: 0; font-size: 20px; line-height: 1.25; text-wrap: balance; }
 #panel .path { margin: 3px 0 0 !important; }
-#panel pre { margin: 0; padding: 14px 18px; overflow: auto; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); user-select: text; }
+#panel pre { margin: 0; padding: 18px 22px; overflow: auto; flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.6 var(--body); user-select: text; }
 #panel .in { padding: 14px 18px; overflow: auto; flex: 1; user-select: text; }
 #panel .in img { max-width: 100%; border: 1px solid var(--rule); display: block; margin: 6px 0 2px; }
 #panel figure { margin: 0 0 14px; }
-dialog { border: 2px solid var(--ink); border-radius: 12px; background: var(--ground); color: var(--ink); padding: 18px 20px; width: 440px; max-width: 92vw; }
+dialog { border: 0; border-radius: 18px; background: var(--card); box-shadow: 0 20px 60px color-mix(in oklab, var(--ink) 35%, transparent), 0 0 0 1px var(--hair); color: var(--ink); padding: 24px 26px; width: 440px; max-width: 92vw; }
 dialog::backdrop { background: color-mix(in srgb, var(--ink) 35%, transparent); }
-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+dialog h2 { margin: 0 0 8px; font-size: 20px; }
 dialog p { margin: 0 0 12px; }
 dialog input { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: transparent; margin-bottom: 12px; }
 dialog .row { display: flex; gap: 8px; flex-wrap: wrap; }
+dialog .row .btn:not(.on) { background: var(--shade); }
 dialog .found { position: static; width: 100%; border: 0; padding: 0; max-height: 45vh; margin-bottom: 10px; }
 dialog .problem { font-weight: 650; }
 
 @media (max-width: 1200px) { header h1 { font-size: 14px; } #key { display: none; } }
-@media (max-width: 1000px) { header { gap: 6px; padding: 0 8px; } .seg { position: absolute; right: 14px; top: 68px; background: var(--ground); } .finder { margin-left: auto; } .finder input { width: 120px; } }
+@media (max-width: 1000px) { header { gap: 6px; padding: 0 8px; } .seg { position: absolute; right: 14px; top: 68px; box-shadow: var(--float); } .finder { margin-left: auto; } .finder input { width: 120px; } }
+
+/* Movement says where a thing came from or went. It is short, and there is none for who asks for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .found button { transition: background-color .12s ease-out, box-shadow .12s ease-out; }
+  .card:hover { transition: opacity .16s ease-out, box-shadow .12s ease-out; }
+  .settling .card, .settling .frame, .settling .box { transition: left .28s cubic-bezier(.2, .8, .2, 1), top .28s cubic-bezier(.2, .8, .2, 1), width .28s, height .28s, opacity .16s; }
+  #panel { animation: from-right .2s cubic-bezier(.2, .8, .2, 1); }
+  dialog, #sheet { animation: closer .16s ease-out; }
+  #said > *, #away, .found { animation: appear .14s ease-out; }
+}
+@keyframes from-right { from { transform: translateX(32px); opacity: 0; } }
+@keyframes closer { from { transform: scale(.985); opacity: 0; } }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }

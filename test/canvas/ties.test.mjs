@@ -11,7 +11,7 @@ const key = (i) => `SL${String(i).padStart(2, '0')}X`;
 /** Every arrow drawn: ["from -how-> to"], by the cards at its ends. */
 const ties = (page) => page.evaluate(() => {
   const id = (k) => { const e = document.querySelector(`.card[data-key="${CSS.escape(k)}"]`); return e.dataset.card ?? e.dataset.key; };
-  return [...document.querySelectorAll('g.tie')].map((g) => { const [how, n] = g.querySelector('text').textContent.split(' · '); return `${id(g.dataset.from)} -${how}${n ? ` ${n}` : ''}-> ${id(g.dataset.to)}`; }).sort();
+  return [...document.querySelectorAll('g.words')].map((g) => { const [how, n] = g.querySelector('text').textContent.split(' · '); return `${id(g.dataset.from)} -${how}${n ? ` ${n}` : ''}-> ${id(g.dataset.to)}`; }).sort();
 });
 
 test('Site.Canvas.Ties: a chosen card has an arrow to all it is tied to, labelled with how, and none is drawn otherwise [PSCANVAS-R12]', async () => {
@@ -46,17 +46,21 @@ test('Site.Canvas.Ties: a chosen card has an arrow to all it is tied to, labelle
   const words = async () => page.evaluate(() => {
     const v = document.getElementById('view').getBoundingClientRect();
     const within = (x, y) => x > v.x + 30 && x < v.right - 30 && y > v.y + 30 && y < v.bottom - 30;
-    return [...document.querySelectorAll('g.tie')].flatMap((g) => {
+    const all = [...document.querySelectorAll('g.words')];
+    const lines = [...document.querySelectorAll('g.tie')];
+    // Each line has its words, and no line is drawn over any words.
+    if (lines.length !== all.length || lines.some((g) => all.some((w) => g.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_PRECEDING))) throw new Error('a line lies over the words of another');
+    return lines.flatMap((g, at) => {
       const line = g.querySelector('.line');
       const m = line.getScreenCTM();
       const long = line.getTotalLength();
       const crosses = Array.from({ length: 60 }, (_, i) => line.getPointAtLength((long * i) / 59).matrixTransform(m)).some((p) => within(p.x, p.y));
-      const r = g.querySelector('text').getBoundingClientRect();
+      const r = all[at].querySelector('text').getBoundingClientRect();
       return crosses ? [{ how: g.dataset.how, seen: r.x + r.width / 2 > v.x && r.x + r.width / 2 < v.right && r.bottom > v.y && r.y < v.bottom }] : [];
     });
   });
   const covering = () => page.evaluate(() => {
-    const all = [...document.querySelectorAll('g.tie text')].map((t) => ({ words: t.textContent, r: t.getBoundingClientRect() }));
+    const all = [...document.querySelectorAll('g.words text')].map((t) => ({ words: t.textContent, r: t.getBoundingClientRect() }));
     return all.flatMap((a, i) => all.slice(i + 1).filter((b) => a.r.x < b.r.right && b.r.x < a.r.right && a.r.y + 3 < b.r.bottom && b.r.y + 3 < a.r.bottom).map((b) => `${a.words} and ${b.words}`));
   });
   for (let i = 0; i < 4; i++) {

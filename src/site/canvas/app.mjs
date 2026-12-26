@@ -6,7 +6,7 @@
 // nothing done here can change a page, and nothing a page does can move a card.
 
 import {
-  GAP, LINE, PAD, PX, around, linesOf, longestWord, middleIn, mostInStack, rectOf, scaleOf, settle, sizeOfKind, stackSize, tidy,
+  GAP, LINE, PAD, PX, around, linesOf, middleIn, mostInStack, rectOf, scaleOf, settle, sizeOfKind, stackSize, tidy,
 } from './arrange.mjs';
 import {
   Journal, addEdge, addNode, carried, copyOf, docOf, emptyDoc, moveBy, newId, nodeForCard, remove, resolver, setEdge, setNode, without,
@@ -20,8 +20,8 @@ const params = new URLSearchParams(location.search);
 // A board is the studio's (no name), a product's ("products/<product>") or one of one's own (its name).
 const BOARD = params.get('product') ? `products/${params.get('product')}` : params.get('board') ?? '';
 const KIND = !BOARD ? 'studio' : params.get('product') ? 'product' : 'own';
-const FAR = 0.55;
-const NEAR = 1.05;
+const FAR = 0.67;
+const NEAR = 1.1;
 const addressOf = (id, card) => `/canvas/${id || card ? `?${new URLSearchParams({ ...(id.startsWith('products/') ? { product: id.slice(9) } : id ? { board: id } : {}), ...(card ? { card } : {}) })}` : ''}`;
 
 let data = null; // what the pages say
@@ -322,10 +322,18 @@ function placeName(e, r, lines, least, over) {
 }
 const nameLines = (text, size, w) => (up) => linesOf(text, size * up, w) * size * LINE;
 
+/** The tone of an area, by its place in the order the areas are read. What waits, and what is one's own, has none. */
+const toneOf = (f) => {
+  if (f.id === 'way' || f.id === 'own') return 0;
+  const i = scene.frames.indexOf(f);
+  // A second row of areas starts two hues on, so that no area lies under one of its own colour.
+  return ((i + Math.floor(i / 4) * 2) % 4) + 1;
+};
+
 function drawFrames() {
   const parts = [];
   for (const f of scene.frames) {
-    const e = el('div', { class: 'frame', 'data-frame': f.id }, el('b', {}, f.title));
+    const e = el('div', { class: `frame tone-${toneOf(f)}`, 'data-frame': f.id }, el('b', {}, f.title));
     // With nothing above it, it can rise.
     placeName(e, f, nameLines(f.title, PX.frame, f.w), 12.1 / PX.frame, 24);
     if (f.empty && !scene.items.some((i) => middleIn(i, f))) e.append(el('p', {}, f.id === 'own' ? 'No boards yet. New board makes one.' : 'Nothing here.'));
@@ -333,7 +341,9 @@ function drawFrames() {
   }
   for (const b of [...scene.boxes].sort((x, y) => Number(Boolean(y.block)) - Number(Boolean(x.block)))) {
     if (b.plain) continue;
-    const e = el('div', { class: `box${b.block ? ' block' : ''}`, 'data-group': b.id.replace(/^site:/, '') }, el('b', {}, b.under ? el('small', {}, b.under) : null, b.title));
+    const area = scene.frames.find((f) => middleIn(b, f));
+    const inside = !b.block && scene.boxes.some((o) => o.block && middleIn(b, o));
+    const e = el('div', { class: `box tone-${area ? toneOf(area) : 0}${b.block ? ' block' : inside ? ' in' : ''}`, 'data-group': b.id.replace(/^site:/, '') }, el('b', {}, b.under ? el('small', {}, b.under) : null, b.title));
     const name = nameLines(b.title, PX.group, b.w);
     const under = b.under ? nameLines(b.under, PX.under, b.w) : () => 0;
     const lines = (up) => name(up) + under(up);
@@ -382,7 +392,7 @@ function draw() {
       e.style.setProperty('--most', item.node.band ? most({ band: item.node.band }, nameLines(item.node.label ?? '', PX.group, item.w)) : 3);
     } else {
       e.setAttribute('aria-label', wordsOf(f));
-      e.style.setProperty('--word', `${Math.floor((item.w - 30) / longestWord(firstWords(f.short ?? f.title), 1))}px`);
+      e.style.setProperty('--word', `${((item.w - 32) / widestWord(firstWords(f.short ?? f.title, item.h))).toFixed(1)}px`);
       shareOut(e, item);
       if (item.kind === 'stack') e.style.setProperty('--most', mostInStack(item).toFixed(3));
       const sig = JSON.stringify([f, item.w, item.h], (k, v) => (typeof v === 'function' ? 1 : v));
@@ -447,23 +457,59 @@ const distanceOf = (k) => (k < FAR ? 'far' : k >= NEAR ? 'near' : 'mid');
 let distance = null;
 const heights = () => new Set(scene.all.map((i) => Math.round(i.h)));
 
+/** How wide the longest word of a title is in the letters it is drawn with, in ems. */
+const widths = new Map();
+const ruler = document.createElement('canvas').getContext('2d');
+function widestWord(text) {
+  if (!widths.has(text)) {
+    ruler.font = `650 100px ${getComputedStyle(document.body).fontFamily}`;
+    widths.set(text, Math.max(0.5, ...text.split(/\s+/).map((word) => ruler.measureText(word).width / 100)) * 1.03);
+  }
+  return widths.get(text);
+}
+/** How wide the words on an arrow are, in px at their own size. */
+function widthOf(text) {
+  if (!slips.has(text)) { ruler.font = `600 13px ${getComputedStyle(document.body).fontFamily}`; slips.set(text, ruler.measureText(text).width); }
+  return slips.get(text);
+}
+const slips = new Map();
+// The letters may come after the board, and are of another width than those it was first drawn with.
+document.fonts?.addEventListener('loadingdone', () => { widths.clear(); slips.clear(); if (data) draw(); });
+
 /** The words of a title that may be in view when it is cut short: a long one after them makes nothing smaller. */
-const firstWords = (title) => String(title).split(/\s+/).slice(0, 7).join(' ');
+const firstWords = (title, h) => { let at = 0; return String(title).split(/\s+/).filter((word) => { const seen = at < (h > 200 ? 40 : 20); at += word.length + 1; return seen; }).join(' '); };
 
 /** Moves the view, and draws the cards that have come into it or are seen from another distance. */
 let frame = 0;
+let handAt = -1e6; // when a hand last zoomed
+let rest = 0;
 function apply() {
   world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
+  // The dots are part of the desk: they come closer with the cards, and every other one goes when they would crowd.
+  const dots = 24 * 2 ** (((Math.log2(view.k) % 1) + 1) % 1);
+  viewEl.style.setProperty('--dots', `${dots}px`);
   viewEl.style.backgroundPosition = `${view.x}px ${view.y}px`;
-  if (!frame) frame = requestAnimationFrame(() => { frame = 0; paint(); remember(); });
+  if (!frame) frame = requestAnimationFrame(() => {
+    frame = 0;
+    // Letters of a new size cost the browser far more than a board moved as it is. On its way the view gives them one
+    // five times at most, and the right one where it ends, so that it moves evenly. While fingers zoom by small steps
+    // they get one when they are a sixth off, and when the fingers rest.
+    const off = Math.abs(Math.log(view.k / paint.k));
+    clearTimeout(rest);
+    if (going && off < going.step) drawMini();
+    else if (off && off < 0.16 && performance.now() - handAt < 90) { drawMini(); rest = setTimeout(paint, 90); } else paint();
+    remember();
+  });
 }
 function paint() {
   const { k } = view;
-  const d = distanceOf(k);
+  paint.k = k;
+  // On its way the view shows the cards as the further of its two ends does, and never fills one halfway.
+  const d = distanceOf(going ? Math.min(going.k, going.from) : k);
   // Names and signs are drawn at one size on the screen, however far away, until a card has no more room for them.
   // The name of a frame, a group or a stack goes on, since it is what a board is read by from there.
   const name = Math.max(1, 1 / k);
-  const up = Math.min(3.9, name);
+  const up = Math.min(4, name);
   if (paint.up !== name) {
     world.style.setProperty('--up', up.toFixed(3));
     world.style.setProperty('--name', name.toFixed(3));
@@ -471,7 +517,7 @@ function paint() {
     paint.heights = null;
   }
   // How many lines the counts take follows the size of their letters, in steps of a quarter.
-  const step = Math.min(3.9, Math.ceil(up * 4) / 4);
+  const step = Math.min(4, Math.ceil(up * 4) / 4);
   if (paint.step !== step) {
     paint.step = step;
     for (const [e, item] of looks) if (item.face) shareOut(e, item);
@@ -499,7 +545,7 @@ function paint() {
   const seen = seenRect(300 / k);
   const todo = [];
   for (const [e, item] of looks) {
-    if (item.kind === 'frame' || item.kind === 'note' || e.painted === d) continue;
+    if (item.kind === 'frame' || item.kind === 'note' || e.painted === d || (going && e.painted && d !== 'far')) continue;
     if (item.x > seen.x + seen.w || item.x + item.w < seen.x || item.y > seen.y + seen.h || item.y + item.h < seen.y) continue;
     e.replaceChildren(...drawFace(item.face, d));
     e.painted = d;
@@ -512,7 +558,7 @@ function paint() {
   const any = !scene.all.length || scene.all.some((i) => i.x < seen.x + seen.w - 300 / k && i.x + i.w > seen.x + 300 / k && i.y < seen.y + seen.h - 300 / k && i.y + i.h > seen.y + 300 / k);
   $('away').hidden = any;
 }
-const seenRect = (by = 0) => ({ x: -view.x / view.k - by, y: -view.y / view.k - by, w: viewEl.clientWidth / view.k + 2 * by, h: viewEl.clientHeight / view.k + 2 * by });
+const seenRect = (by = 0, v = view) => ({ x: -v.x / v.k - by, y: -v.y / v.k - by, w: viewEl.clientWidth / v.k + 2 * by, h: viewEl.clientHeight / v.k + 2 * by });
 
 // ---------- the small map ----------
 
@@ -534,15 +580,15 @@ function drawMini() {
   c.setTransform(2, 0, 0, 2, 0, 0);
   c.clearRect(0, 0, MAP, m.h);
   const box = (r, how) => { c[how](Math.round((r.x - m.x) * m.s * 2) / 2, Math.round((r.y - m.y) * m.s * 2) / 2, Math.max(2, r.w * m.s), Math.max(1.5, r.h * m.s)); };
-  c.strokeStyle = colour('rule');
-  for (const f of [...scene.frames, ...scene.items.filter((i) => i.kind === 'frame')]) box(f, 'strokeRect');
+  for (const f of [...scene.frames, ...scene.items.filter((i) => i.kind === 'frame')]) {
+    c.fillStyle = colour(`tint-${scene.frames.includes(f) ? toneOf(f) : 0}`);
+    box(f, 'fillRect');
+  }
   for (const i of scene.items) {
     if (i.kind === 'frame') continue;
-    c.fillStyle = colour(i.face.failing ? 'fail' : i.face.waiting ? 'wait' : 'edge');
-    c.globalAlpha = i.face.failing || i.face.waiting ? 1 : 0.55;
+    c.fillStyle = colour(i.face.failing ? 'fail' : i.face.waiting ? 'wait' : 'card');
     box(i, 'fillRect');
   }
-  c.globalAlpha = 1;
   c.strokeStyle = colour('ink');
   c.lineWidth = 2;
   box(seenRect(), 'strokeRect');
@@ -562,36 +608,90 @@ function remember() {
 }
 const MIN = 0.04;
 const MAX = 3;
-function look(x, y, k) {
-  view.k = Math.min(MAX, Math.max(MIN, k));
-  view.x = viewEl.clientWidth / 2 - x * view.k;
-  view.y = viewEl.clientHeight / 2 - y * view.k;
-  apply();
+
+// A jump to another place loses the reader, so the view glides there: it draws back as far as the way is long, and comes
+// in again, as in "Smooth and efficient zooming and panning" (van Wijk and Nuij, 2003). What a hand moves is never
+// late: it moves at once, and a hand put on the board stops a glide where it is. Nothing glides for who asks for less
+// motion, or before the board has been shown.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let going = null; // where a glide is on its way to
+let glide = 0;
+/** Where the view is, or will be in a moment. */
+const aim = () => going ?? view;
+function halt() {
+  if (!going) return;
+  cancelAnimationFrame(glide);
+  going = null;
+}
+/** Takes the view to {x, y, k}, gliding when `gently`. */
+function take(to, gently = false) {
+  halt();
+  if (!gently || still.matches || !document.documentElement.dataset.ready || document.hidden) { Object.assign(view, to); apply(); return; }
+  const [vw, vh] = [viewEl.clientWidth, viewEl.clientHeight];
+  const middle = (v) => ({ x: (vw / 2 - v.x) / v.k, y: (vh / 2 - v.y) / v.k, w: vw / v.k });
+  const [a, b] = [middle(view), middle(to)];
+  const far = Math.hypot(b.x - a.x, b.y - a.y);
+  const RHO = 1.3;
+  const r = (w, sign) => { const z = (b.w ** 2 - a.w ** 2 + sign * RHO ** 4 * far ** 2) / (2 * w * RHO ** 2 * far); return Math.log(Math.sqrt(z * z + 1) - z); };
+  const flat = far < 1e-3 * a.w;
+  const r0 = flat ? 0 : r(a.w, 1);
+  const long = flat ? Math.log(b.w / a.w) / RHO : (r(b.w, -1) - r0) / RHO;
+  if (Math.abs(long) < 0.01) { Object.assign(view, to); apply(); return; }
+  const last = Math.min(600, Math.max(180, 160 + Math.abs(long) * 200));
+  going = { ...to, from: view.k, step: Math.max(0.16, Math.abs(long) * RHO / 5) };
+  let from = null;
+  const step = (now) => {
+    from ??= now;
+    const t = Math.min(1, (now - from) / last);
+    if (t === 1) { going = null; Object.assign(view, to); apply(); return; }
+    const s1 = (1 - (1 - t) ** 3) * long; // quick to answer, slow to settle
+    const u = flat ? s1 / long : (a.w / (RHO ** 2 * far)) * (Math.cosh(r0) * Math.tanh(RHO * s1 + r0) - Math.sinh(r0));
+    const w = flat ? a.w * Math.exp(RHO * s1) : a.w * Math.cosh(r0) / Math.cosh(RHO * s1 + r0);
+    view.k = vw / w;
+    view.x = vw / 2 - (a.x + (b.x - a.x) * u) * view.k;
+    view.y = vh / 2 - (a.y + (b.y - a.y) * u) * view.k;
+    apply();
+    glide = requestAnimationFrame(step);
+  };
+  glide = requestAnimationFrame(step);
+}
+function look(x, y, k, gently = false) {
+  const to = Math.min(MAX, Math.max(MIN, k));
+  take({ k: to, x: viewEl.clientWidth / 2 - x * to, y: viewEl.clientHeight / 2 - y * to }, gently);
 }
 /** The whole of a box in view, clear of the controls at the foot. */
-function lookAt(box, limit = 1) {
+function lookAt(box, gently = false, limit = 1) {
   const foot = Math.max($('tools').offsetHeight, miniScale().h) + 24;
   const head = 48;
   const k = Math.min(limit, (viewEl.clientWidth - 40) / box.w, (viewEl.clientHeight - foot - head) / box.h);
-  look(box.x + box.w / 2, box.y + box.h / 2 + (foot - head) / 2 / k, k);
+  look(box.x + box.w / 2, box.y + box.h / 2 + (foot - head) / 2 / k, k, gently);
 }
 let fitted = null;
-const fit = () => { lookAt(scene.sheet ?? scene.board); fitted = scene.sheet ? null : { ...view }; };
+const fit = (gently = true) => { lookAt(scene.sheet ?? scene.board, Boolean(gently)); fitted = scene.sheet ? null : { ...aim() }; };
 /** The view is still the one that shows the whole board, so it follows the size of the window. */
-const isWhole = () => !!fitted && ['x', 'y', 'k'].every((at) => view[at] === fitted[at]);
+const isWhole = () => !!fitted && ['x', 'y', 'k'].every((at) => aim()[at] === fitted[at]);
 function zoom(k, mx = viewEl.clientWidth / 2, my = viewEl.clientHeight / 2) {
+  halt();
+  handAt = performance.now();
   const to = Math.min(MAX, Math.max(MIN, k));
   view.x = mx - (mx - view.x) * to / view.k;
   view.y = my - (my - view.y) * to / view.k;
   view.k = to;
   apply();
 }
+/** One step closer or further away, from a button or a key. A step taken during another goes on from where that ends. */
+function stepBy(times) {
+  const { x, y, k } = aim();
+  const [mx, my] = [viewEl.clientWidth / 2, viewEl.clientHeight / 2];
+  const to = Math.min(MAX, Math.max(MIN, k * times));
+  take({ k: to, x: mx - (mx - x) * to / k, y: my - (my - y) * to / k }, true);
+}
 /** Goes to an item, close enough to read it, and chooses it. */
 function go(key, choose = true) {
   const i = scene.byKey.get(key);
   if (!i) return;
   const k = Math.min(1.5, Math.max(NEAR + 0.05, Math.min((viewEl.clientWidth - 80) / i.w, (viewEl.clientHeight - 160) / i.h)));
-  look(i.x + i.w / 2, i.y + i.h / 2, k);
+  look(i.x + i.w / 2, i.y + i.h / 2, k, true);
   if (choose) select(key);
   els.get(key)?.focus({ preventScroll: true });
 }
@@ -600,16 +700,15 @@ let tabbing = false; // the keyboard goes from card to card
 function bringIn(key) {
   const i = scene.byKey.get(key);
   if (!i) return;
-  const by = 14 / view.k;
-  const r = seenRect(-by);
-  const low = r.h - ($('tools').offsetHeight + 14) / view.k;
+  const to = { ...aim() };
+  const by = 14 / to.k;
+  const r = seenRect(-by, to);
+  const low = r.h - ($('tools').offsetHeight + 14) / to.k;
   const shift = (at, side, from, room) => (side > room ? at + side / 2 - from - room / 2 : Math.min(0, at - from) + Math.max(0, at + side - from - room));
   const dx = shift(i.x, i.w, r.x, r.w);
   const dy = shift(i.y, i.h, r.y, low);
   if (!dx && !dy) return;
-  view.x -= dx * view.k;
-  view.y -= dy * view.k;
-  apply();
+  take({ k: to.k, x: to.x - dx * to.k, y: to.y - dy * to.k }, true);
 }
 
 // ---------- choosing, ties and lenses ----------
@@ -637,7 +736,7 @@ function tiesOf(item) {
   return [...found.values()];
 }
 
-const SIDES = { left: (r) => [r.x, r.y + r.h / 2, -1, 0], right: (r) => [r.x + r.w, r.y + r.h / 2, 1, 0], top: (r) => [r.x + r.w / 2, r.y, 0, -1], bottom: (r) => [r.x + r.w / 2, r.y + r.h, 0, 1] };
+const SIDES = { left: (r, at = 0.5) => [r.x, r.y + r.h * at, -1, 0], right: (r, at = 0.5) => [r.x + r.w, r.y + r.h * at, 1, 0], top: (r, at = 0.5) => [r.x + r.w * at, r.y, 0, -1], bottom: (r, at = 0.5) => [r.x + r.w * at, r.y + r.h, 0, 1] };
 function sidesFor(a, b) {
   const dx = b.x + b.w / 2 - a.x - a.w / 2;
   const dy = b.y + b.h / 2 - a.y - a.h / 2;
@@ -645,40 +744,73 @@ function sidesFor(a, b) {
   return beside ? (dx > 0 ? ['right', 'left'] : ['left', 'right']) : dy > 0 ? ['bottom', 'top'] : ['top', 'bottom'];
 }
 const s = (tag, attrs, ...children) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) e.setAttribute(k, v); e.append(...children); return e; };
-function arrow(a, b, label, sides = [], ends = ['none', 'arrow']) {
+function arrow(a, b, label, sides = [], ends = ['none', 'arrow'], at = []) {
   const [fa, fb] = sidesFor(a, b);
-  const [x1, y1, dx1, dy1] = (SIDES[sides[0]] ?? SIDES[fa])(a);
-  const [x2, y2, dx2, dy2] = (SIDES[sides[1]] ?? SIDES[fb])(b);
-  const far = Math.max(40, Math.hypot(x2 - x1, y2 - y1) * 0.4);
+  const [x1, y1, dx1, dy1] = (SIDES[sides[0]] ?? SIDES[fa])(a, at[0]);
+  const [x2, y2, dx2, dy2] = (SIDES[sides[1]] ?? SIDES[fb])(b, at[1]);
+  // It bends more the further it goes. Between neighbours there is no room to bend in.
+  const long = Math.hypot(x2 - x1, y2 - y1);
+  const far = Math.max(Math.min(40, long * 0.5), long * 0.4);
   const d = `M${x1},${y1}C${x1 + dx1 * far},${y1 + dy1 * far} ${x2 + dx2 * far},${y2 + dy2 * far} ${x2},${y2}`;
   const on = (t) => [[x1, dx1, x2, dx2], [y1, dy1, y2, dy2]].map(([p, dp, q, dq]) => (1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * (p + dp * far) + 3 * (1 - t) * t * t * (q + dq * far) + t ** 3 * q);
-  const words = label ? s('text', { 'text-anchor': 'middle', dy: '-0.35em' }, label) : null;
+  const words = label ? s('text', { 'text-anchor': 'middle', dy: '0.33em' }, label) : null;
   if (words) words.along = Array.from({ length: 161 }, (_, i) => on(i / 160));
   return [
     s('path', { class: 'line', d, 'marker-end': ends[1] === 'none' ? null : 'url(#head)', 'marker-start': ends[0] === 'arrow' ? 'url(#tail)' : null }),
-    ...(words ? [words] : []),
+    ...(words ? [s('rect', { class: 'slip' }), words] : []),
     d,
   ];
 }
 
 /**
- * Puts the words of every arrow in the middle of what is seen of it, so that they can be read from close by too, or as
- * near to there as they lie over no other arrow's words.
+ * Where along its side of a card each of these ties ends. The ends on one side are spread, in the order of the cards
+ * they come from, so that no two lines meet before they must and few cross.
  */
+function spread(ties) {
+  const ends = new Map();
+  const at = new Map(ties.map((t) => [t, [0.5, 0.5]]));
+  for (const t of ties) {
+    const [a, b] = [scene.byKey.get(t.from), scene.byKey.get(t.to)];
+    const sides = sidesFor(a, b);
+    [[a, b], [b, a]].forEach(([mine, other], i) => {
+      const key = `${mine.key} ${sides[i]}`;
+      const way = ['left', 'right'].includes(sides[i]) ? other.y + other.h / 2 : other.x + other.w / 2;
+      ends.set(key, [...(ends.get(key) ?? []), { t, i, way }]);
+    });
+  }
+  for (const list of ends.values()) {
+    const by = Math.min(0.14, 0.76 / list.length);
+    list.sort((p, q) => p.way - q.way).forEach(({ t, i }, n) => { at.get(t)[i] = 0.5 + (n - (list.length - 1) / 2) * by; });
+  }
+  return at;
+}
+
+/**
+ * Puts the words of every arrow in the middle of what is seen of it, so that they can be read from close by too, or as
+ * near to there as they lie over no other arrow's words, over none of the cards it ties and over no name.
+ */
+let tied = []; // the cards that the arrows now drawn go between
 function placeWords() {
   const seen = seenRect(-24 / view.k);
-  const up = Math.min(3.9, Math.max(1, 1 / view.k));
+  const up = Math.min(4, Math.max(1, 1 / view.k));
   const put = [];
+  const names = scene.boxes.filter((b) => b.band).map((b) => ({ x: b.x, y: b.y - 20 / view.k, w: Math.min(b.w, (b.title.length * 8) / view.k), h: 20 / view.k }));
+  const kept = [...tied, ...names];
   for (const words of svg.querySelectorAll('text')) {
-    const [w, h] = [(words.textContent.length * 8 + 8) * up, 20 * up];
+    const [w, h] = [(widthOf(words.textContent) + 14) * up, 19 * up];
     const inView = words.along.filter(([x, y]) => x > seen.x && x < seen.x + seen.w && y > seen.y && y < seen.y + seen.h);
     const spots = inView.length ? inView : words.along;
     const middle = Math.floor(spots.length / 2);
     const nearest = spots.map((spot, i) => [spot, Math.abs(i - middle)]).sort((a, b) => a[1] - b[1]).map(([spot]) => spot);
-    const [x, y] = nearest.find(([x1, y1]) => !put.some((p) => Math.abs(p.x - x1) < (p.w + w) / 2 && Math.abs(p.y - y1) < h)) ?? nearest[0];
+    const apart = ([x1, y1]) => !put.some((p) => Math.abs(p.x - x1) < (p.w + w) / 2 + 3 * up && Math.abs(p.y - y1) < h + 3 * up);
+    const beside = ([x1, y1]) => !kept.some((r) => x1 + w / 2 > r.x && x1 - w / 2 < r.x + r.w && y1 + h / 2 > r.y && y1 - h / 2 < r.y + r.h);
+    // Between neighbours a line is shorter than its words: there they lie above or under one another.
+    const steps = () => { for (let n = 1; n < 12; n++) for (const way of [1, -1]) { const at = [nearest[0][0], nearest[0][1] + way * n * (h + 4 * up)]; if (apart(at)) return at; } return null; };
+    const [x, y] = nearest.find((at) => apart(at) && beside(at)) ?? nearest.find(apart) ?? steps() ?? nearest[0];
     put.push({ x, y, w });
     words.setAttribute('x', x);
     words.setAttribute('y', y);
+    for (const [name, value] of Object.entries({ x: x - w / 2, y: y - h / 2, width: w, height: h, rx: h / 2 })) words.previousElementSibling.setAttribute(name, value);
   }
 }
 
@@ -696,7 +828,7 @@ function mark() {
     e.classList.toggle('lift', Boolean(scene.sheet && item && !i.inStack && ties.some((t) => t.from === i.key || t.to === i.key)));
     if (i.kind !== 'frame') e.setAttribute('aria-pressed', String(i.key === chosen));
   }
-  const marker = (id, d, refX) => s('marker', { id, markerWidth: 9, markerHeight: 9, refX, refY: 4.5, orient: 'auto' }, s('path', { d }));
+  const marker = (id, d, refX) => s('marker', { id, viewBox: '0 0 9 9', markerWidth: 7, markerHeight: 7, refX, refY: 4.5, orient: 'auto' }, s('path', { d }));
   const parts = [s('defs', {}, marker('head', 'M0,0L9,4.5L0,9z', 8), marker('tail', 'M9,0L0,4.5L9,9z', 1))];
   for (const e of edges) {
     const [a, b] = [scene.byKey.get(e.fromNode), scene.byKey.get(e.toNode)];
@@ -707,10 +839,26 @@ function mark() {
     const g = s('g', { class: `hand${e.id === chosen ? ' sel' : ''}`, 'data-edge': e.id, tabindex: '0', role: 'button', 'aria-label': `arrow from ${nameOf(a)} to ${nameOf(b)}${e.label ? `: ${e.label}` : ''}` }, s('path', { class: 'grip', d }), line, ...rest);
     parts.push(g);
   }
-  for (const t of ties) {
-    const [line, text] = arrow(scene.byKey.get(t.from), scene.byKey.get(t.to), t.n > 1 ? `${t.how} · ${t.n}` : t.how);
-    parts.push(s('g', { class: 'tie', 'data-from': t.from, 'data-to': t.to, 'data-how': t.how }, line, text));
+  const words = [];
+  const ends = spread(ties);
+  tied = ties.length ? [...near].map((k) => scene.byKey.get(k)).filter((i) => i && i.kind !== 'frame') : [];
+  // The lines run under the cards they tie, so that what is read is never crossed, and faintly over the others, since
+  // they have nothing to do with those. Their words lie over all.
+  const over = (list) => list.map((r) => `M${r.x},${r.y}h${r.w}v${r.h}h${-r.w}z`).join('');
+  const lines = s('g', { mask: tied.length ? 'url(#beside)' : null });
+  if (tied.length) {
+    const all = { x: scene.board.x - 2000, y: scene.board.y - 2000, width: scene.board.w + 4000, height: scene.board.h + 4000 };
+    const others = scene.sheet ? [] : scene.items.filter((i) => i.kind !== 'frame' && !near.has(i.key));
+    parts[0].append(s('mask', { id: 'beside', maskUnits: 'userSpaceOnUse', ...all }, s('rect', { ...all, fill: '#fff' }), s('path', { fill: '#777', d: over(others) }), s('path', { fill: '#000', d: over(tied) })));
+    parts.push(lines);
   }
+  for (const t of ties) {
+    const [line, slip, text] = arrow(scene.byKey.get(t.from), scene.byKey.get(t.to), t.n > 1 ? `${t.how} · ${t.n}` : t.how, [], undefined, ends.get(t));
+    const of = { 'data-from': t.from, 'data-to': t.to, 'data-how': t.how };
+    lines.append(s('g', { class: 'tie', ...of }, line));
+    words.push(s('g', { class: 'words', ...of }, slip, text));
+  }
+  parts.push(...words);
   const had = document.activeElement?.closest?.('.hand')?.dataset.edge;
   svg.replaceChildren(...parts);
   placeWords();
@@ -737,7 +885,7 @@ const clean = (n) => (n.new?.length ? n : without(n, 'new'));
 function openStack(key, keep = true) {
   const item = scene.byKey.get(key);
   if (item?.kind !== 'stack') return;
-  opened = { key, back: opened?.back ?? { ...view } };
+  opened = { key, back: opened?.back ?? { ...aim() } };
   chosen = null;
   refresh();
   if (keep) { fit(); els.get(scene.sheet.items[0].key)?.focus({ preventScroll: true }); }
@@ -748,7 +896,7 @@ function closeStack(back = true) {
   opened = null;
   if (chosen?.startsWith('in:')) chosen = null;
   refresh();
-  if (back) { Object.assign(view, was); apply(); }
+  if (back) take(was, true);
   els.get(key)?.focus({ preventScroll: true });
 }
 
@@ -826,6 +974,13 @@ function refresh() {
   counts();
   apply();
 }
+/** Lets the cards go to their new places in sight, so that it is seen what went where. */
+function gently(what) {
+  world.classList.add('settling');
+  what();
+  clearTimeout(gently.over);
+  gently.over = setTimeout(() => world.classList.remove('settling'), 320);
+}
 /** A change of the owner's: one step to undo, saved a moment later. */
 function change(doc, merge = null) {
   if (!editable() || !journal.change(doc, merge)) return false;
@@ -836,7 +991,7 @@ function change(doc, merge = null) {
 function undo(way) {
   if (!editable() || !journal[way]()) return;
   saver.soon(true);
-  refresh();
+  gently(refresh);
   say(way === 'undo' ? 'Undone.' : 'Done again.');
 }
 
@@ -955,7 +1110,7 @@ const sizable = (item) => Boolean(item?.node && editable() && ['note', 'frame', 
 
 function tidyFrame(id) {
   const board = boardOf(BOARD);
-  change(tidy(board, journal.now, id, helpFor(board, journal.now)));
+  gently(() => change(tidy(board, journal.now, id, helpFor(board, journal.now))));
   say(`${board.frames.find((f) => f.id === id).title} is laid out afresh. Undo puts it back.`);
 }
 
@@ -1245,8 +1400,8 @@ function counts() {
   w.className = `btn${waiting ? ' waits' : ''}`;
   w.disabled = !waiting;
   const runs = $('runs');
-  const said = states?.unknown ? `No results could be read: ${states.unknown}. Every state from a run is unknown.` : states?.problems.length ? `Some results could not be read, and what they would say is unknown: ${states.problems.join('; ')}.` : '';
-  if (said && !runs) $('said').append(el('p', { id: 'runs', role: 'status' }, said)); else if (said) runs.textContent = said; else runs?.remove();
+  const said = states?.unknown ? 'No results could be read, so every state from a run is shown as unknown.' : states?.problems.length ? `Some results could not be read, and what they would say is unknown: ${states.problems.join('; ')}.` : '';
+  if (said && !runs) $('said').append(el('p', { id: 'runs', role: 'status', title: states.unknown ?? '' }, said)); else if (said) { runs.textContent = said; runs.title = states.unknown ?? ''; } else runs?.remove();
 }
 /** The cards a count is made of, in the order they are gone to: on the board, and in the stacks. */
 function next(what) {
@@ -1335,7 +1490,7 @@ function furnish() {
       el('div', { class: 'finder' }, input, listEl)),
     el('div', { id: 'said' }),
     el('div', { id: 'tools', role: 'toolbar', 'aria-label': 'The board' },
-      el('div', {}, button('See all', fit, { title: 'Shift and 1' }), button('−', () => zoom(view.k / 1.25), { 'aria-label': 'Further away', title: '-' }), button('+', () => zoom(view.k * 1.25), { 'aria-label': 'Closer', title: '+' })),
+      el('div', {}, button('See all', fit, { title: 'Shift and 1' }), button('−', () => stepBy(1 / 1.25), { 'aria-label': 'Further away', title: '-' }), button('+', () => stepBy(1.25), { 'aria-label': 'Closer', title: '+' })),
       el('div', KIND === 'studio' || !can ? { hidden: true } : {}, button('Undo', () => undo('undo'), { id: 'undo', title: 'Ctrl and Z' }), button('Redo', () => undo('redo'), { id: 'redo', title: 'Ctrl, Shift and Z' })),
       el('div', {}, ...(KIND === 'studio' ? data.local ? [button('New board', newBoard, { id: 'new-board' })] : []
         : !can ? []
@@ -1379,6 +1534,7 @@ let press = null;
 
 viewEl.addEventListener('pointerdown', (e) => {
   tabbing = false;
+  halt();
   if (e.target.closest('button') || (e.target.tagName === 'TEXTAREA' && !e.target.readOnly)) return;
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   viewEl.setPointerCapture(e.pointerId);
@@ -1471,6 +1627,7 @@ viewEl.addEventListener('wheel', (e) => {
     zoom(view.k * Math.exp(-Math.max(-60, Math.min(60, e.deltaY * step)) * (Math.abs(e.deltaY) < 40 ? 0.01 : 0.004)), e.clientX - r.left, e.clientY - r.top);
     return;
   }
+  halt();
   view.x -= (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * step;
   view.y -= (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * step;
   apply();
@@ -1514,8 +1671,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit2' && e.shiftKey && !ctrl) { stop(); if (chosen && scene.byKey.has(chosen)) go(chosen); return; }
   if (ctrl || e.altKey) return;
   if (e.key === '/') { stop(); $('find').focus(); $('find').select(); return; }
-  if (e.key === '+' || e.key === '=') { stop(); zoom(view.k * 1.25); return; }
-  if (e.key === '-' || e.key === '_') { stop(); zoom(view.k / 1.25); return; }
+  if (e.key === '+' || e.key === '=') { stop(); stepBy(1.25); return; }
+  if (e.key === '-' || e.key === '_') { stop(); stepBy(1 / 1.25); return; }
   if (e.key === ' ' && t.tagName !== 'BUTTON') { stop(); if (!e.repeat) { spare = true; if (item) select(item.key); else if (edge) select(edge); } return; }
   if (e.key === 'Enter' && item) { stop(); if (chosen === item.key) openItem(item); else select(item.key); return; }
   if (e.key === 'Enter' && edge) { stop(); if (chosen === edge) focusName(); else select(edge); return; }
@@ -1532,13 +1689,12 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (it && !movable(it) && editable()) say(it.kind === 'item' ? 'An open item always lies in its group: it has no name of its own to be found by.' : it.kind === 'stack' ? 'A stack lies in its group. Open it to take a card out.' : 'Press Move to take this card out of its stack.');
-  view.x -= way[0] * 90;
-  view.y -= way[1] * 90;
-  apply();
+  const { x, y, k } = aim();
+  take({ k, x: x - way[0] * 90, y: y - way[1] * 90 }, true);
 });
 addEventListener('keyup', (e) => { if (e.key === ' ') spare = false; });
 addEventListener('blur', () => { spare = false; });
-addEventListener('resize', () => { if (isWhole()) fit(); else apply(); });
+addEventListener('resize', () => { if (isWhole()) fit(false); else apply(); });
 
 // ---------- what changes while the board is open ----------
 
@@ -1603,7 +1759,7 @@ async function start() {
   const card = params.get('card');
   let kept = null;
   try { kept = JSON.parse(localStorage.getItem(viewKey)); } catch { /* none kept */ }
-  if (card && goTo(card)) { /* it is in the middle of the view */ } else if (kept && [kept.x, kept.y, kept.k].every(Number.isFinite)) look(kept.x, kept.y, kept.k); else fit();
+  if (card && goTo(card)) { /* it is in the middle of the view */ } else if (kept && [kept.x, kept.y, kept.k].every(Number.isFinite)) look(kept.x, kept.y, kept.k); else fit(false);
   if (card && !chosen) say(`${card} is not on this board.`);
   if (data.local && saver.dirty() && KIND !== 'studio') saver.soon(false, 50); // the first opening keeps every place
   status();

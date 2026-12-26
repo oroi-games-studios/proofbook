@@ -26,10 +26,13 @@ export async function studio({ make = null, day = null, ...options } = {}) {
   return site;
 }
 
-/** Opens a board, and waits until it is laid out and its states are read. A test fails on any error of a script. */
-export async function openBoard(site, query = '', { width = 1920, height = 1080, context = null, wait = 'all', touch = false } = {}) {
+/**
+ * Opens a board, and waits until it is laid out and its states are read. A test fails on any error of a script. The
+ * reader asks for less motion, so that what a press leads to is there at once; `motion` opens it with its movement.
+ */
+export async function openBoard(site, query = '', { width = 1920, height = 1080, context = null, wait = 'all', touch = false, motion = false } = {}) {
   browser ??= await chromium.launch();
-  const c = context ?? await browser.newContext({ viewport: { width, height }, hasTouch: touch });
+  const c = context ?? await browser.newContext({ viewport: { width, height }, hasTouch: touch, reducedMotion: motion ? 'no-preference' : 'reduce' });
   const page = await c.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.stack));

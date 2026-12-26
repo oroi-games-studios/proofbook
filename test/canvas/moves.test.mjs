@@ -266,3 +266,68 @@ test('Site.Canvas.Moves: a board seen whole is seen whole again in a window of a
   assert.ok((await view(page)).k > narrow * 1.1, 'and it fills the larger window when opened there');
   await done(page);
 });
+
+test('Site.Canvas.Glides: a jump is seen on its way, ends in 0.6 seconds where it would without, and stops under the hand [PSCANVAS-R46]', async () => {
+  const site = await studio();
+  const still = await openBoard(site, '?product=shoplist');
+  const page = await openBoard(site, '?product=shoplist', { motion: true });
+  /** What the view passes through from a press until it rests: [milliseconds, k, x, y], one for each frame that moved it. */
+  const watch = (what) => page.evaluate((src) => new Promise((r) => {
+    const world = document.getElementById('world');
+    const seen = [];
+    let was = world.style.transform;
+    const from = performance.now();
+    document.querySelector(src).click();
+    const look = () => {
+      const now = performance.now() - from;
+      if (world.style.transform !== was) { was = world.style.transform; const m = new DOMMatrix(was); seen.push([now, m.a, m.e, m.f]); }
+      if (now < 1200) requestAnimationFrame(look); else r(seen);
+    };
+    requestAnimationFrame(look);
+  }), what);
+  for (const [what, button] of [['the first that waits', '#waits'], ['the next that waits', '#waits'], ['See all', '#tools button']]) {
+    const way = await watch(button);
+    await still.locator(button).first().click();
+    await settle(still);
+    assert.ok(way.length > 3, `${what}: the view is seen on its way, ${way.length} times`);
+    assert.ok(way[0][0] < 100, `${what}: it sets off within 100 ms, not ${way[0][0]}`);
+    assert.ok(way.at(-1)[0] < 700, `${what}: it is there within 0.6 seconds and a frame, not ${way.at(-1)[0]}`);
+    const [a, b] = [await view(page), await view(still)];
+    assert.ok(['k', 'x', 'y'].every((at) => Math.abs(a[at] - b[at]) < 0.01), `${what}: it ends at ${JSON.stringify(a)}, and without motion at ${JSON.stringify(b)}`);
+    // What a card shows and how large its letters are is what it is at that distance, however the view came there.
+    const drawn = (p) => p.evaluate(() => { const w = document.getElementById('world'); return [w.className, w.style.getPropertyValue('--up'), [...document.querySelectorAll('.card.sel')].map((e) => e.textContent)]; });
+    assert.deepEqual(await drawn(page), await drawn(still), what);
+  }
+  // A press of a mouse on the board, and a turn of its wheel, take the view over where it is.
+  for (const [what, hand] of [['a press', () => page.mouse.down()], ['the wheel', () => page.mouse.wheel(0, 1)]]) {
+    await page.locator('#tools button').first().click();
+    await page.waitForTimeout(800);
+    await page.mouse.move(BARE.x, BARE.y);
+    await page.evaluate(() => document.getElementById('waits').click());
+    await hand();
+    await settle(page);
+    const stopped = await view(page);
+    await page.waitForTimeout(700);
+    assert.deepEqual(await view(page), stopped, `${what} stops it`);
+    await page.mouse.up();
+  }
+  // Who asks for less motion is shown the end at once, and nothing else on the page moves for them.
+  await still.locator('#waits').click();
+  const moving = await still.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+  assert.equal(moving, 0);
+  await done(still);
+  await done(page);
+});
+
+test('Site.Canvas.Moves: after a zoom by many small steps every letter is as large as at that distance by one [PSCANVAS-R5]', async () => {
+  const site = await studio();
+  const page = await openBoard(site, '?product=shoplist');
+  const letters = () => page.evaluate(() => { const w = document.getElementById('world'); return { k: new DOMMatrix(w.style.transform).a, up: Number(w.style.getPropertyValue('--up')), name: Number(w.style.getPropertyValue('--name')), at: w.className }; });
+  await page.mouse.move(900, 600);
+  await page.evaluate(async () => {
+    const v = document.getElementById('view');
+    for (let i = 0; i < 30; i++) { v.dispatchEvent(new WheelEvent('wheel', { deltaY: -4, ctrlKey: true, clientX: 900, clientY: 600, bubbles: true, cancelable: true })); await new Promise(requestAnimationFrame); }
+  });
+  await until(letters, (l) => Math.abs(l.up - Math.min(4, Math.max(1, 1 / l.k))) < 0.002 && Math.abs(l.name - Math.max(1, 1 / l.k)) < 0.002, 'the letters are right once the fingers rest', 500);
+  await done(page);
+});
