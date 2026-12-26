@@ -4,13 +4,15 @@
 //   - a page with requirements gets a line after its title saying what it is (its product, key and consumers), a line
 //     at the end of How it is validated linking its generated test pages, and at its very end a Results table: each
 //     requirement, how it is checked, and places the browser fills with its state and the tests that decided it.
-//     Tests and their results are always the last thing on a page.
+//     Tests and their results are always the last thing on a page;
+//   - a page the canvas has a card or a board for gets a link to it.
 // Every reading of a page goes through tools/features/lib.mjs, as the CLI's does.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, SITE_CONFIG, featureKindOfPath, loadRepo, parseFeature, parseFrontmatter, placeOf, routeForPath, settingsOf, toPosix } from '../docs/lib.mjs';
 import { testPagePath } from '../docs/tests.mjs';
+import { canvasHref } from '../docs/cards.mjs';
 
 const ROOT = REPO_ROOT;
 const S = settingsOf(SITE_CONFIG);
@@ -43,7 +45,7 @@ function rewriteLink(node, relPath) {
  * The requirements and how each is checked. Each state, and the tests that decided it, are filled in by the browser
  * from the latest test runs (src/scripts/validation-states.mjs): the page holds no result.
  */
-function glance(feature, place) {
+function glance(feature, place, toCanvas) {
   const rows = feature.requirements.map((r) => {
     const checks = feature.validation.filter((v) => v.reqs.includes(r.id) || v.reqs.includes('all'));
     const ways = [...new Set(checks.map((c) => c.way))].join(', ') || '—';
@@ -56,13 +58,14 @@ function glance(feature, place) {
   });
   const consumers = (feature.data.consumers ?? []).map((c) => `<span class="${X}-chip">${escapeHtml(c)}</span>`).join(' ');
   const kicker = `${escapeHtml(place)}${feature.kind === 'feature' ? ' feature' : ''} · ${feature.data.key} · ${consumers}`;
+  const way = toCanvas ? `<p class="${X}-note">${toCanvas}</p>` : '';
   if (feature.data.stub) {
-    return { top: `<div class="${X}-glance ${X}-stub not-content"><p class="${X}-kicker">${kicker}</p><p class="${X}-note">A stub: its place, its goal and its consumers are written; its requirements are not yet.</p></div>`, results: null };
+    return { top: `<div class="${X}-glance ${X}-stub not-content"><p class="${X}-kicker">${kicker}</p><p class="${X}-note">A stub: its place, its goal and its consumers are written; its requirements are not yet.</p>${way}</div>`, results: null };
   }
   const unchecked = feature.data.unchecked
     ? `<p class="${X}-note ${X}-unchecked">Written up from the feature record: its musts are still to be given checks.</p>`
     : '';
-  const top = `<div class="${X}-glance not-content"><p class="${X}-kicker">${kicker}</p>${unchecked}</div>`;
+  const top = `<div class="${X}-glance not-content"><p class="${X}-kicker">${kicker}</p>${unchecked}${way}</div>`;
   const results = `<div class="${X}-glance not-content">
 <table><thead><tr><th>Id</th><th>Priority</th><th>Requirement</th><th>Checked by</th><th>State</th></tr></thead>
 <tbody>${rows.join('')}</tbody></table>
@@ -82,6 +85,17 @@ function testPagesLine(relPath) {
   return links.length ? `<p class="${X}-test-pages"><strong>Every test in the code repository that checks it:</strong> ${links.join(' · ')}</p>` : null;
 }
 
+/** The links from a page to where it lies on the canvas; null for one that has no place there. */
+function canvasLinks(relPath) {
+  const repo = repoNow();
+  const href = canvasHref(repo, relPath);
+  if (!href) return null;
+  // A whole product is a board, and a card among the others.
+  const product = repo.products.find((p) => p.path === relPath);
+  const link = (to, words) => `<a class="${X}-on-canvas" href="${escapeHtml(to)}">${words}</a>`;
+  return product ? `${link(href, 'Its board on the canvas')} · ${link(`/canvas/?card=${encodeURIComponent(product.id)}`, `Among the other ${escapeHtml(S.P.many)}`)}` : link(href, 'On the canvas');
+}
+
 export default function remarkFeatures() {
   return (tree, file) => {
     const relPath = toPosix(path.relative(ROOT, file.path));
@@ -93,10 +107,13 @@ export default function remarkFeatures() {
       }
     });
 
-    if (!featureKindOfPath(relPath)) return;
-    const feature = parseFeature(fs.readFileSync(file.path, 'utf8'), relPath);
-    if (!feature.kind) return;
-    const { top, results } = glance(feature, placeOf(repoNow(), feature));
+    const toCanvas = canvasLinks(relPath);
+    const feature = featureKindOfPath(relPath) ? parseFeature(fs.readFileSync(file.path, 'utf8'), relPath) : null;
+    if (!feature?.kind) {
+      if (toCanvas) tree.children.unshift({ type: 'html', value: `<p class="${X}-note not-content">${toCanvas}</p>` });
+      return;
+    }
+    const { top, results } = glance(feature, placeOf(repoNow(), feature), toCanvas);
     // At the end of How it is validated: the page's test pages.
     const line = testPagesLine(relPath);
     if (line) {

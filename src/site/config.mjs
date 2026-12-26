@@ -7,6 +7,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import remarkFeatures from './remark-features.mjs';
 import { resultsRoute } from './results-route.mjs';
+import { canvasRoute } from './canvas-route.mjs';
 import { REPO_ROOT, SITE_CONFIG, contentIdForPath, groupingOf, loadRepo, settingsOf, tokensCss } from '../docs/lib.mjs';
 import { resultsSource } from '../docs/s3.mjs';
 import { testPagePath } from '../docs/tests.mjs';
@@ -169,6 +170,8 @@ export function defineSite({ topics: starlightSidebarTopics, plugins = [], resul
     // /results/ on the dev server: the runs pages read their states from (validation/source.json).
     resultsRoute(ROOT),
     requirementsRoute,
+    // /canvas/: the same pages laid out as cards on boards.
+    canvasRoute(ROOT),
     ...(results ? [withResults] : []),
     starlight({
       // The site's own name and what it lists come from site.config.json.
@@ -201,6 +204,8 @@ export function defineSite({ topics: starlightSidebarTopics, plugins = [], resul
                 ? [...[overviewOf('people'), overviewOf('capabilities')].filter(Boolean), ...peopleSections]
                 : peopleSections[0].items.map(({ collapsed, ...x }) => x),
             },
+            // Every page has a way to the canvas. It is a page of its own, so it has no sidebar beneath it.
+            { label: 'The canvas', icon: 'seti:image', link: '/canvas/' },
             // The groups that are sold, a heading each; then the others.
             {
               id: 'products', label: P.title, icon: 'puzzle', link: `/${P.dir}/`,
